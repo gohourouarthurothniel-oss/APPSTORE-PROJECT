@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administration — Produits — APPSTORE</title>
+  <meta name="description" content="Gestion du catalogue APPSTORE : liste, ajout, modification et mise à jour de stock des produits.">
+  <meta name="theme-color" content="#0b1b33">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛍️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu principal</a>
+
+  <header class="header">
+    <div class="container header__inner">
+      <a class="logo" href="index.html">APPSTORE<span>.</span></a>
+      <nav class="nav" aria-label="Navigation administration">
+        <ul class="nav__list">
+          <li><a href="admin.html">Tableau de bord</a></li>
+          <li><a href="admin-produits.html" aria-current="page">Produits</a></li>
+          <li><a href="admin-commandes.html">Commandes</a></li>
+          <li><a href="admin-livreurs.html">Livreurs</a></li>
+          <li><button class="nav__logout" type="button" data-deconnexion>Déconnexion</button></li>
+        </ul>
+      </nav>
+      <div class="header__actions">
+        <a class="icon-btn" href="admin.html" data-lien-compte aria-label="Administration" title="Administration"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        <button class="icon-btn" type="button" id="menu-btn" data-ouvrir-menu aria-expanded="false" aria-controls="menu-mobile" aria-label="Ouvrir le menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenu">
+    <div class="container">
+      <header class="page-head">
+        <div>
+          <h1>Gestion des produits</h1>
+          <p id="compte-admin-produits">Liste complète du catalogue.</p>
+        </div>
+        <button class="btn btn--primary" type="button" id="btn-nouveau-produit">
+          + Ajouter un produit
+        </button>
+      </header>
+
+      <!-- Formulaire ajout / modification (F-10) en modale -->
+      <dialog class="modal" id="dialog-produit" aria-labelledby="titre-form-produit">
+        <form class="form-card form-card--modal" id="form-produit" method="POST"
+              enctype="multipart/form-data" action="#" novalidate>
+          <div class="modal__head">
+            <h2 id="titre-form-produit">Ajouter un produit</h2>
+            <button class="icon-btn" type="button" data-fermer-produit aria-label="Fermer la fenêtre">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+
+          <div class="field">
+            <label for="ap-nom">Nom du produit</label>
+            <input id="ap-nom" type="text" placeholder="Ex. Casque gamer HyperX Cloud" required name="nom">
+            <p class="error-msg" role="alert" id="erreur-ap-nom"></p>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="ap-categorie">Catégorie</label>
+              <select id="ap-categorie" required name="categorie"></select>
+              <p class="error-msg" role="alert" id="erreur-ap-categorie"></p>
+            </div>
+            <div class="field">
+              <label for="ap-prix">Prix unitaire (F CFA)</label>
+              <input id="ap-prix" type="number" inputmode="numeric" min="0" step="1" placeholder="Ex. 32500" required name="prix">
+              <p class="error-msg" role="alert" id="erreur-ap-prix"></p>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="ap-stock">Stock disponible</label>
+              <input id="ap-stock" type="number" inputmode="numeric" min="0" step="1" placeholder="Ex. 12" required name="stock">
+              <p class="error-msg" role="alert" id="erreur-ap-stock"></p>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="ap-image">Photo du produit</label>
+            <div class="dropzone" id="ap-dropzone">
+              <input id="ap-image" name="image" type="file" accept="image/*" class="visually-hidden" tabindex="-1">
+              <div class="dropzone__vide" id="ap-dropzone-vide">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                <p><strong>Déposez une photo</strong> ou choisissez un fichier</p>
+                <p class="hint">JPG, PNG ou WebP · 2 Mo max · vous pouvez aussi coller avec Ctrl+V.</p>
+                <button class="btn btn--outline" type="button" id="ap-choisir-image">Choisir un fichier</button>
+              </div>
+              <div class="dropzone__apercu" id="ap-dropzone-apercu" hidden>
+                <img id="ap-apercu" alt="Aperçu de la photo du produit">
+                <button class="line-remove" type="button" id="ap-retirer-image">Retirer l'image</button>
+              </div>
+            </div>
+            <p class="hint" id="ap-image-hint">En attendant le Back-end, l'image est stockée dans le navigateur (colonne IMAGE en PHP).</p>
+          </div>
+
+          <div class="field">
+            <label for="ap-description">Description</label>
+            <textarea id="ap-description" required placeholder="Décrivez le produit pour rassurer l'acheteur (caractéristiques, compatibilité…)" name="description"></textarea>
+            <p class="error-msg" role="alert" id="erreur-ap-description"></p>
+          </div>
+
+          <div class="form-actions">
+            <button class="btn btn--primary" type="submit" id="btn-enregistrer-produit">Enregistrer le produit</button>
+            <button class="btn btn--ghost" type="button" data-fermer-produit>Annuler</button>
+          </div>
+        </form>
+      </dialog>
+
+      <!-- Recherche -->
+      <form class="toolbar" role="search" aria-label="Rechercher un produit" method="POST" action="#">
+        <div class="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <label class="visually-hidden" for="ap-recherche">Chercher un produit</label>
+          <input id="ap-recherche" type="search" placeholder="Rechercher par nom…" autocomplete="off" name="ap_recherche">
+        </div>
+      </form>
+
+      <!-- Tableau des produits -->
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">Produit</th>
+              <th scope="col">Catégorie</th>
+              <th scope="col">Prix</th>
+              <th scope="col">Stock</th>
+              <th scope="col">Statut</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="lignes-produits"></tbody>
+        </table>
+      </div>
+
+      <p class="notice notice--info" style="margin-top:var(--sp-4);">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:2px;"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+        <span>Mode démonstration : les modifications sont enregistrées localement
+        et visibles immédiatement sur tout le site. Une fois le PHP branché,
+        ces actions appelleront <code>api/produits.php</code> (POST / PUT).</span>
+      </p>
+    </div>
+  </main>
+
+  <footer class="footer" data-footer-role="admin">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="logo" href="index.html" style="color:#fff;">APPSTORE<span>.</span></a>
+          <p>Boutique en ligne d'électronique et de matériel informatique. Commandez simplement, payez à la livraison.</p>
+        </div>
+        <nav aria-label="Navigation du rôle">
+          <h3>Rôle</h3>
+          <ul>
+            <li><a href="admin.html">Tableau de bord</a></li>
+            <li><a href="admin-produits.html">Produits</a></li>
+            <li><a href="admin-commandes.html">Commandes</a></li>
+            <li><a href="admin-livreurs.html">Livreurs</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Assistance">
+          <h3>Assistance</h3>
+          <ul>
+            <li><a href="index.html">Retour à la boutique</a></li>
+            <li><a href="contact.html">Contact</a></li>
+          </ul>
+        </nav>
+        <div>
+          <h3>Informations</h3>
+          <ul>
+            <li>Paiement à la livraison uniquement</li>
+            <li>Prix en francs CFA (XOF)</li>
+            <li>Interface maquette (Front-end)</li>
+          </ul>
+        </div>
+      </div>
+      <p class="footer__legal">© 2026 APPSTORE — Projet étudiant L2 Informatique · Maquette Front-end (données de démonstration)</p>
+    </div>
+  </footer>
+
+  <script src="js/data.js" defer></script>
+  <script src="js/ui.js" defer></script>
+  <script src="js/donnees-demo.js" defer></script>
+  <script src="js/admin-produits.js" defer></script>
+</body>
+</html>

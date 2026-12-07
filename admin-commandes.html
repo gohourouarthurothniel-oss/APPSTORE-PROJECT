@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administration — Commandes — APPSTORE</title>
+  <meta name="description" content="Gestion des commandes APPSTORE : validation, attribution d'un livreur et suivi des statuts.">
+  <meta name="theme-color" content="#0b1b33">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛍️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu principal</a>
+
+  <header class="header">
+    <div class="container header__inner">
+      <a class="logo" href="index.html">APPSTORE<span>.</span></a>
+      <nav class="nav" aria-label="Navigation administration">
+        <ul class="nav__list">
+          <li><a href="admin.html">Tableau de bord</a></li>
+          <li><a href="admin-produits.html">Produits</a></li>
+          <li><a href="admin-commandes.html" aria-current="page">Commandes</a></li>
+          <li><a href="admin-livreurs.html">Livreurs</a></li>
+          <li><button class="nav__logout" type="button" data-deconnexion>Déconnexion</button></li>
+        </ul>
+      </nav>
+      <div class="header__actions">
+        <a class="icon-btn" href="admin.html" data-lien-compte aria-label="Administration" title="Administration"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        <button class="icon-btn" type="button" id="menu-btn" data-ouvrir-menu aria-expanded="false" aria-controls="menu-mobile" aria-label="Ouvrir le menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenu">
+    <div class="container">
+      <header class="page-head">
+        <div>
+          <h1>Gestion des commandes</h1>
+          <p id="compte-admin-commandes">Chargez les commandes…</p>
+        </div>
+        <div class="chips" role="group" aria-label="Filtrer par statut" data-chips-admin style="padding:0;"></div>
+      </header>
+
+      <div id="liste-admin-commandes" style="display:grid;gap:var(--sp-4);"></div>
+
+      <div class="empty" id="admin-commandes-vide" hidden>
+        <strong>Aucune commande</strong>
+        <p>Aucune commande ne correspond à ce filtre. Les commandes passées
+        depuis le site public apparaîtront ici.</p>
+      </div>
+
+      <p class="notice notice--info" style="margin-top:var(--sp-4);">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:2px;"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+        <span>Valider une commande décrémente le stock et l'attribue à un livreur
+        (statut « En cours »), conformément au cahier des charges. Annuler une
+        commande rétablit le stock. Le Back-end fera ces mises à jour en une seule
+        transaction MySQL.</span>
+      </p>
+    </div>
+  </main>
+
+  <footer class="footer" data-footer-role="admin">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="logo" href="index.html" style="color:#fff;">APPSTORE<span>.</span></a>
+          <p>Boutique en ligne d'électronique et de matériel informatique. Commandez simplement, payez à la livraison.</p>
+        </div>
+        <nav aria-label="Navigation du rôle">
+          <h3>Rôle</h3>
+          <ul>
+            <li><a href="admin.html">Tableau de bord</a></li>
+            <li><a href="admin-produits.html">Produits</a></li>
+            <li><a href="admin-commandes.html">Commandes</a></li>
+            <li><a href="admin-livreurs.html">Livreurs</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Assistance">
+          <h3>Assistance</h3>
+          <ul>
+            <li><a href="index.html">Retour à la boutique</a></li>
+            <li><a href="contact.html">Contact</a></li>
+          </ul>
+        </nav>
+        <div>
+          <h3>Informations</h3>
+          <ul>
+            <li>Paiement à la livraison uniquement</li>
+            <li>Prix en francs CFA (XOF)</li>
+            <li>Interface maquette (Front-end)</li>
+          </ul>
+        </div>
+      </div>
+      <p class="footer__legal">© 2026 APPSTORE — Projet étudiant L2 Informatique · Maquette Front-end (données de démonstration)</p>
+    </div>
+  </footer>
+
+  <dialog class="confirm-dialog confirm-dialog--large" id="dialog-livreur" aria-labelledby="titre-dialog-livreur">
+    <h2 id="titre-dialog-livreur">Attribuer un livreur</h2>
+    <p id="dialog-livreur-texte"></p>
+    <div id="liste-livreurs-dispo" class="livreurs-dispo"></div>
+    <div class="confirm-dialog__actions">
+      <button class="btn btn--ghost" type="button" data-fermer-dialog>Fermer</button>
+    </div>
+  </dialog>
+
+  <script src="js/data.js" defer></script>
+  <script src="js/ui.js" defer></script>
+  <script src="js/donnees-demo.js" defer></script>
+  <script src="js/admin-commandes.js" defer></script>
+</body>
+</html>
