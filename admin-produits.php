@@ -1,3 +1,56 @@
+<?php
+declare(strict_types=1);
+
+session_start();
+require_once __DIR__ . '/backend/config.php';
+
+if (empty($_SESSION['admin_id'])) {
+    header('Location: connexion.php?retour=' . urlencode('admin-produits.php'));
+    exit;
+}
+
+$stmt = $db->prepare('
+    SELECT
+        Id_Produit,
+        Nom_Produit,
+        Categorie_Produit,
+        Description_Produit,
+        Image_Produit,
+        Stock_Produit,
+        SeuilAlerte_Produit,
+        PrixUnitaire_Produit
+    FROM produit
+    ORDER BY Nom_Produit ASC, Id_Produit DESC
+');
+$stmt->execute();
+$produitsRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$produitsFormates = array_map(static function (array $row): array {
+    return [
+        'id'          => (int) ($row['Id_Produit'] ?? 0),
+        'nom'         => (string) ($row['Nom_Produit'] ?? ''),
+        'categorie'   => (string) ($row['Categorie_Produit'] ?? ''),
+        'description' => (string) ($row['Description_Produit'] ?? ''),
+        'image'       => (string) ($row['Image_Produit'] ?? ''),
+        'stock'       => (int) ($row['Stock_Produit'] ?? 0),
+        'seuilAlerte' => (int) ($row['SeuilAlerte_Produit'] ?? 5),
+        'prix'        => (int) ($row['PrixUnitaire_Produit'] ?? 0),
+    ];
+}, $produitsRows);
+
+$stmtCats = $db->prepare('CALL sp_lister_categories()');
+$stmtCats->execute();
+$catsRows = $stmtCats->fetchAll(PDO::FETCH_COLUMN);
+while ($stmtCats->nextRowset()) {
+}
+$stmtCats->closeCursor();
+
+$categoriesBase = ['Audio', 'Informatique', 'Gaming', 'Accessoires'];
+$categories = array_values(array_unique(array_merge(
+    $categoriesBase,
+    array_filter(array_map(static fn($c): string => trim((string) $c), $catsRows ?: []))
+)));
+?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -17,18 +70,20 @@
 
   <header class="header">
     <div class="container header__inner">
-      <a class="logo" href="index.html">APPSTORE<span>.</span></a>
+      <a class="logo" href="index.php">APPSTORE<span>.</span></a>
       <nav class="nav" aria-label="Navigation administration">
         <ul class="nav__list">
-          <li><a href="admin.html">Tableau de bord</a></li>
-          <li><a href="admin-produits.html" aria-current="page">Produits</a></li>
-          <li><a href="admin-commandes.html">Commandes</a></li>
-          <li><a href="admin-livreurs.html">Livreurs</a></li>
+          <li><a href="admin.php">Tableau de bord</a></li>
+          <li><a href="admin-produits.php" aria-current="page">Produits</a></li>
+          <li><a href="admin-commandes.php">Commandes</a></li>
+          <li><a href="admin-livreurs.php">Livreurs</a></li>
           <li><button class="nav__logout" type="button" data-deconnexion>Déconnexion</button></li>
         </ul>
       </nav>
       <div class="header__actions">
-        <a class="icon-btn" href="admin.html" data-lien-compte aria-label="Administration" title="Administration"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        <a class="icon-btn" href="admin.php" data-lien-compte aria-label="Administration" title="Administration">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        </a>
         <button class="icon-btn" type="button" id="menu-btn" data-ouvrir-menu aria-expanded="false" aria-controls="menu-mobile" aria-label="Ouvrir le menu">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
         </button>
@@ -48,10 +103,12 @@
         </button>
       </header>
 
-      <!-- Formulaire ajout / modification (F-10) en modale -->
       <dialog class="modal" id="dialog-produit" aria-labelledby="titre-form-produit">
         <form class="form-card form-card--modal" id="form-produit" method="POST"
-              enctype="multipart/form-data" action="#" novalidate>
+              enctype="multipart/form-data" action="api/produits.php" novalidate>
+          <input type="hidden" id="ap-id" name="id" value="">
+          <input type="hidden" id="ap-action" name="action" value="create">
+
           <div class="modal__head">
             <h2 id="titre-form-produit">Ajouter un produit</h2>
             <button class="icon-btn" type="button" data-fermer-produit aria-label="Fermer la fenêtre">
@@ -68,28 +125,39 @@
           <div class="form-row">
             <div class="field">
               <label for="ap-categorie">Catégorie</label>
-              <select id="ap-categorie" required name="categorie"></select>
+              <select id="ap-categorie" required name="categorie">
+                <?php foreach ($categories as $cat): ?>
+                  <option value="<?= htmlspecialchars($cat, ENT_QUOTES, 'UTF-8') ?>">
+                    <?= htmlspecialchars($cat, ENT_QUOTES, 'UTF-8') ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
               <p class="error-msg" role="alert" id="erreur-ap-categorie"></p>
             </div>
             <div class="field">
               <label for="ap-prix">Prix unitaire (F CFA)</label>
-              <input id="ap-prix" type="number" inputmode="numeric" min="0" step="1" placeholder="Ex. 32500" required name="prix">
+              <input id="ap-prix" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex. 32500" required name="prix">
               <p class="error-msg" role="alert" id="erreur-ap-prix"></p>
             </div>
           </div>
 
           <div class="form-row">
-            <div class="field">
+            <div class="field" id="champ-ap-stock-wrap">
               <label for="ap-stock">Stock disponible</label>
               <input id="ap-stock" type="number" inputmode="numeric" min="0" step="1" placeholder="Ex. 12" required name="stock">
               <p class="error-msg" role="alert" id="erreur-ap-stock"></p>
+            </div>
+            <div class="field">
+              <label for="ap-seuil">Seuil d'alerte stock</label>
+              <input id="ap-seuil" type="number" inputmode="numeric" min="0" step="1" value="5" required name="seuil">
+              <p class="error-msg" role="alert" id="erreur-ap-seuil"></p>
             </div>
           </div>
 
           <div class="field">
             <label for="ap-image">Photo du produit</label>
             <div class="dropzone" id="ap-dropzone">
-              <input id="ap-image" name="image" type="file" accept="image/*" class="visually-hidden" tabindex="-1">
+              <input id="ap-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="visually-hidden" tabindex="-1">
               <div class="dropzone__vide" id="ap-dropzone-vide">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
                 <p><strong>Déposez une photo</strong> ou choisissez un fichier</p>
@@ -101,7 +169,7 @@
                 <button class="line-remove" type="button" id="ap-retirer-image">Retirer l'image</button>
               </div>
             </div>
-            <p class="hint" id="ap-image-hint">En attendant le Back-end, l'image est stockée dans le navigateur (colonne IMAGE en PHP).</p>
+            <p class="hint" id="ap-image-hint">L'image est enregistrée sur le serveur et son chemin est stocké dans <code>Image_Produit</code>.</p>
           </div>
 
           <div class="field">
@@ -117,8 +185,7 @@
         </form>
       </dialog>
 
-      <!-- Recherche -->
-      <form class="toolbar" role="search" aria-label="Rechercher un produit" method="POST" action="#">
+      <form class="toolbar" role="search" aria-label="Rechercher un produit" method="GET" action="admin-produits.php" onsubmit="return false;">
         <div class="search">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
           <label class="visually-hidden" for="ap-recherche">Chercher un produit</label>
@@ -126,7 +193,6 @@
         </div>
       </form>
 
-      <!-- Tableau des produits -->
       <div class="table-wrap">
         <table class="table">
           <thead>
@@ -145,9 +211,7 @@
 
       <p class="notice notice--info" style="margin-top:var(--sp-4);">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:2px;"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-        <span>Mode démonstration : les modifications sont enregistrées localement
-        et visibles immédiatement sur tout le site. Une fois le PHP branché,
-        ces actions appelleront <code>api/produits.php</code> (POST / PUT).</span>
+        <span>Les actions d'ajout, modification, mise à jour de stock et suppression exécutent directement les procédures stockées MySQL via <code>api/produits.php</code>.</span>
       </p>
     </div>
   </main>
@@ -156,22 +220,22 @@
     <div class="container">
       <div class="footer__grid">
         <div class="footer__brand">
-          <a class="logo" href="index.html" style="color:#fff;">APPSTORE<span>.</span></a>
+          <a class="logo" href="index.php" style="color:#fff;">APPSTORE<span>.</span></a>
           <p>Boutique en ligne d'électronique et de matériel informatique. Commandez simplement, payez à la livraison.</p>
         </div>
         <nav aria-label="Navigation du rôle">
           <h3>Rôle</h3>
           <ul>
-            <li><a href="admin.html">Tableau de bord</a></li>
-            <li><a href="admin-produits.html">Produits</a></li>
-            <li><a href="admin-commandes.html">Commandes</a></li>
-            <li><a href="admin-livreurs.html">Livreurs</a></li>
+            <li><a href="admin.php">Tableau de bord</a></li>
+            <li><a href="admin-produits.php">Produits</a></li>
+            <li><a href="admin-commandes.php">Commandes</a></li>
+            <li><a href="admin-livreurs.php">Livreurs</a></li>
           </ul>
         </nav>
         <nav aria-label="Assistance">
           <h3>Assistance</h3>
           <ul>
-            <li><a href="index.html">Retour à la boutique</a></li>
+            <li><a href="index.php">Retour à la boutique</a></li>
             <li><a href="contact.html">Contact</a></li>
           </ul>
         </nav>
@@ -180,17 +244,18 @@
           <ul>
             <li>Paiement à la livraison uniquement</li>
             <li>Prix en francs CFA (XOF)</li>
-            <li>Interface maquette (Front-end)</li>
+            <li>Administration synchronisée MySQL</li>
           </ul>
         </div>
       </div>
-      <p class="footer__legal">© 2026 APPSTORE — Projet étudiant L2 Informatique · Maquette Front-end (données de démonstration)</p>
+      <p class="footer__legal">© 2026 APPSTORE — Projet étudiant L2 Informatique</p>
     </div>
   </footer>
 
-  <script src="js/data.js" defer></script>
+  <script>
+    window.PRODUITS_BDD = <?= json_encode($produitsFormates, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  </script>
   <script src="js/ui.js" defer></script>
-  <script src="js/donnees-demo.js" defer></script>
   <script src="js/admin-produits.js" defer></script>
 </body>
 </html>

@@ -1,125 +1,208 @@
 /* =============================================================
    PROJECT : APPSTORE — Boutique en ligne
    FILE    : js/commandes.js
-   PAGE    : commandes.php   (Historique + statuts — exigence F-08)
+   PAGE    : commandes.php   (Historique et suivi des commandes client)
    ============================================================= */
 
 "use strict";
 
-function filtreActuel() {
-  const active = $("[data-chips-statut] [aria-pressed=\"true\"]");
-  return active ? active.dataset.statut : "tous";
+const STATUTS_CLIENT = [
+  { valeur: "tous", label: "Toutes" },
+  { valeur: "en_attente", label: "En attente" },
+  { valeur: "en_cours", label: "En cours" },
+  { valeur: "livree", label: "Livrées" },
+  { valeur: "annulee", label: "Annulées" },
+];
+
+let commandesClient = Array.isArray(window.MES_COMMANDES_BDD)
+  ? [...window.MES_COMMANDES_BDD]
+  : [];
+let filtreStatutClient = "tous";
+
+function normaliserStatutClient(statut) {
+  return String(statut || "en_attente")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
 }
 
-function commandesFiltrees() {
-  const statut = filtreActuel();
-  const source = Array.isArray(window.COMMANDES_BDD) ? window.COMMANDES_BDD : [];
+function formaterMontantClient(montant) {
+  const val = Number(montant ?? 0);
+  if (typeof formatFCFA === "function") return formatFCFA(val);
+  if (typeof formaterPrix === "function") return formaterPrix(val);
+  return `${val.toLocaleString("fr-FR")} F CFA`;
+}
 
-  let commandes = [...source].sort(
-    (a, b) => new Date(b.date) - new Date(a.date)
-  );
-
-  if (statut !== "tous") {
-    commandes = commandes.filter((c) => codeStatut(c.statut) === statut);
+function badgeStatutClient(statut) {
+  const s = normaliserStatutClient(statut);
+  if (typeof libelleStatut === "function") {
+    const texte = libelleStatut(s);
+    const cls =
+      s === "livree"
+        ? "badge-statut--livree"
+        : s === "annulee"
+          ? "badge-statut--annulee"
+          : "badge-statut--en-cours";
+    return `<span class="badge-statut ${cls}">${echapperHTML(texte)}</span>`;
   }
-  return commandes;
+
+  const cartes = {
+    en_attente: { texte: "En attente", cls: "badge-statut--en-cours" },
+    en_cours: { texte: "En cours", cls: "badge-statut--en-cours" },
+    livree: { texte: "Livrée", cls: "badge-statut--livree" },
+    annulee: { texte: "Annulée", cls: "badge-statut--annulee" },
+  };
+  const info = cartes[s] || { texte: statut || "En attente", cls: "badge-statut--en-cours" };
+  return `<span class="badge-statut ${info.cls}">${echapperHTML(info.texte)}</span>`;
 }
 
-function peindreChipsStatut() {
+function peindreFiltresStatut() {
   const conteneur = $("[data-chips-statut]");
   if (!conteneur) return;
 
-  const courant = filtreActuel();
-  const options = [
-    { code: "tous", label: "Toutes" },
-    { code: "en_attente", label: "En attente" },
-    { code: "en_cours", label: "En cours" },
-    { code: "livree", label: "Livrées" },
-    { code: "annulee", label: "Annulées" },
-  ];
-
-  conteneur.innerHTML = options
-    .map(
-      (option) =>
-        `<button class="chip" type="button" data-statut="${option.code
-        }" aria-pressed="${courant === option.code}">${option.label}</button>`
-    )
-    .join("");
+  conteneur.innerHTML = STATUTS_CLIENT.map(({ valeur, label }) => {
+    const actif = filtreStatutClient === valeur;
+    return `
+      <button class="chip${actif ? " is-active" : ""}" type="button"
+              data-filtre-statut="${valeur}" aria-pressed="${actif}">
+        ${echapperHTML(label)}
+      </button>`;
+  }).join("");
 }
 
-function peindreListe() {
-  const conteneur = $("#liste-commandes");
-  if (!conteneur) return;
-
-  const commandes = commandesFiltrees();
-
-  conteneur.innerHTML = commandes
-    .map(
-      (commande) => `
-    <article class="cart-summary" style="position:static;align-content:start;">
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3);justify-content:space-between;">
-        <div>
-          <span style="font-size:.75rem;color:var(--clr-muted);">Commande du ${dateLongue(
-        commande.date
-      )}</span>
-          <h2 style="font-family:var(--font-display);font-size:1.05rem;">
-            Réf. <span class="num">${echapperHTML(commande.reference)}</span>
-          </h2>
-        </div>
-        ${chipStatutHTML(commande.statut)}
-      </div>
-
-      <ul class="recap__lines" style="margin-block:var(--sp-2);">
-        ${(commande.lignesCommande || [])
-          .map(
-            (ligne) =>
-              `<li class="recap__line"><span>${ligne.quantite} × ${echapperHTML(
-                ligne.nomProduit
-              )}</span><span class="num">${formatFCFA(
-                ligne.prixTotalLigne
-              )}</span></li>`
-          )
-          .join("")}
-      </ul>
-
-      <div class="summary-row summary-row--total">
-        <span>Total</span>
-        <span class="num">${formatFCFA(commande.prixTotal)}</span>
-      </div>
-
-      <a class="btn btn--primary btn--block" href="suivi-commande.php?id=${encodeURIComponent(
-            String(commande.id_commande)
-          )}">Suivre cette commande</a>
-    </article>`
-    )
-    .join("");
-
+function peindreCommandesClient() {
+  const liste = $("#liste-commandes");
+  const compteur = $("#compte-commandes");
   const vide = $("#commandes-vide");
-  const compte = $("#compte-commandes");
-  if (vide) vide.hidden = commandes.length > 0;
-  if (compte) {
-    compte.textContent =
-      commandes.length === 0
+
+  const filtrees = commandesClient.filter((cmd) => {
+    if (filtreStatutClient === "tous") return true;
+    return normaliserStatutClient(cmd.statut) === filtreStatutClient;
+  });
+
+  if (compteur) {
+    compteur.textContent =
+      filtrees.length === 0
         ? "Aucune commande pour ce filtre."
-        : `${commandes.length} commande(s).`;
+        : `${filtrees.length} commande(s) affichée(s) sur ${commandesClient.length} au total.`;
   }
+
+  if (!liste) return;
+
+  if (filtrees.length === 0) {
+    liste.innerHTML = "";
+    if (vide) vide.hidden = false;
+    return;
+  }
+
+  if (vide) vide.hidden = true;
+
+  liste.innerHTML = filtrees
+    .map((cmd) => {
+      const s = normaliserStatutClient(cmd.statut);
+      const peutAnnuler = s === "en_attente";
+      const lignes = Array.isArray(cmd.lignesCommande) ? cmd.lignesCommande : [];
+
+      const lignesHtml =
+        lignes.length > 0
+          ? `<ul class="recap__lines" style="margin-top:var(--sp-3);">
+              ${lignes
+            .map(
+              (l) => `
+                <li class="recap__line">
+                  <span>${Number(l.quantite || 1)} × ${echapperHTML(l.nomProduit || "Produit")}</span>
+                  <span class="num">${formaterMontantClient(
+                l.prixTotalLigne ?? Number(l.prixUnitaire || 0) * Number(l.quantite || 1)
+              )}</span>
+                </li>`
+            )
+            .join("")}
+            </ul>`
+          : "";
+
+      return `
+        <article class="card" style="padding:var(--sp-4);" data-id-commande="${Number(cmd.id_commande)}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div>
+              <strong class="num">${echapperHTML(cmd.reference || `CMD-${cmd.id_commande}`)}</strong>
+              ${cmd.date
+          ? `<span style="color:var(--clr-muted);font-size:.88rem;margin-left:8px;">${echapperHTML(cmd.date)}</span>`
+          : ""
+        }
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              ${badgeStatutClient(cmd.statut)}
+              <strong class="num">${formaterMontantClient(cmd.prixTotal)}</strong>
+            </div>
+          </div>
+
+          ${lignesHtml}
+
+          ${peutAnnuler
+          ? `<div style="margin-top:var(--sp-3);display:flex;justify-content:flex-end;">
+                  <button class="btn btn--ghost" type="button" data-annuler-commande="${Number(cmd.id_commande)}" style="padding:6px 12px;font-size:.85rem;">
+                    Annuler la commande
+                  </button>
+                </div>`
+          : ""
+        }
+        </article>`;
+    })
+    .join("");
 }
 
-function initCommandesClient() {
+function installerEvenementsCommandes() {
+  $("[data-chips-statut]")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-filtre-statut]");
+    if (!btn) return;
+    filtreStatutClient = btn.dataset.filtreStatut || "tous";
+    peindreFiltresStatut();
+    peindreCommandesClient();
+  });
+
+  $("#liste-commandes")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-annuler-commande]");
+    if (!btn) return;
+
+    const idCommande = Number(btn.dataset.annulerCommande);
+    if (!idCommande) return;
+
+    btn.disabled = true;
+    btn.textContent = "Annulation…";
+
+    try {
+      const res = await fetch("api/commandes.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "annuler", id_commande: idCommande }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Impossible d'annuler cette commande.");
+      }
+
+      commandesClient = commandesClient.map((cmd) =>
+        Number(cmd.id_commande) === idCommande ? { ...cmd, statut: "annulee" } : cmd
+      );
+      peindreCommandesClient();
+      if (typeof Toast !== "undefined" && Toast.afficher) {
+        Toast.afficher("Commande annulée et stock rétabli.", "info");
+      }
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = "Annuler la commande";
+      if (typeof Toast !== "undefined" && Toast.afficher) {
+        Toast.afficher(err.message || "Erreur lors de l'annulation.", "error");
+      }
+    }
+  });
+}
+
+function initCommandes() {
   if (typeof initUI === "function") initUI();
-
-  peindreChipsStatut();
-  peindreListe();
-
-  const chips = $("[data-chips-statut]");
-  if (chips) {
-    chips.addEventListener("click", (evenement) => {
-      const chip = evenement.target.closest("[data-statut]");
-      if (!chip) return;
-      majChipsActifs("[data-chips-statut]", chip.dataset.statut);
-      peindreListe();
-    });
-  }
+  peindreFiltresStatut();
+  peindreCommandesClient();
+  installerEvenementsCommandes();
 }
 
-document.addEventListener("DOMContentLoaded", initCommandesClient);
+document.addEventListener("DOMContentLoaded", initCommandes);

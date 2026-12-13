@@ -22,9 +22,9 @@ $produitsBDD = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $produitsFormates = array_map(static function (array $row): array {
     return [
-        'id'          => (int) $row['Id_Produit'],
-        'nom'         => (string) $row['Nom_Produit'],
-        'categorie'   => (string) $row['Categorie_Produit'],
+        'id'          => (int) ($row['Id_Produit'] ?? 0),
+        'nom'         => (string) ($row['Nom_Produit'] ?? ''),
+        'categorie'   => (string) ($row['Categorie_Produit'] ?? ''),
         'description' => (string) ($row['Description_Produit'] ?? ''),
         'image'       => (string) ($row['Image_Produit'] ?? ''),
         'stock'       => (int) ($row['Stock_Produit'] ?? 0),
@@ -35,10 +35,10 @@ $produitsFormates = array_map(static function (array $row): array {
 
 $clientPrefill = [
     'connecte' => !empty($_SESSION['client_id']),
-    'nom'      => (string) ($_SESSION['client_nom'] ?? ''),
-    'contact'  => (string) ($_SESSION['client_contact'] ?? ''),
-    'ville'    => (string) ($_SESSION['client_ville'] ?? ''),
-    'adresse'  => (string) ($_SESSION['client_adresse'] ?? ''),
+    'nom'      => (string) ($_SESSION['nom'] ?? $_SESSION['client_nom'] ?? ''),
+    'contact'  => (string) ($_SESSION['contact'] ?? $_SESSION['client_contact'] ?? ''),
+    'ville'    => (string) ($_SESSION['residence'] ?? $_SESSION['client_ville'] ?? ''),
+    'adresse'  => (string) ($_SESSION['adresse'] ?? $_SESSION['client_adresse'] ?? ''),
 ];
 ?>
 <!DOCTYPE html>

@@ -32,14 +32,14 @@
 
       <nav class="nav" aria-label="Navigation principale">
         <ul class="nav__list">
-          <li><a href="index.html" aria-current="page">Accueil</a></li>
-          <li><a href="catalogue.html">Catalogue</a></li>
-          <li><a href="contact.html">Contact</a></li>
+          <li><a href="index.php" aria-current="page">Accueil</a></li>
+          <li><a href="catalogue.php">Catalogue</a></li>
+          <li><a href="contact.php">Contact</a></li>
         </ul>
       </nav>
 
       <div class="header__actions">
-        <a class="icon-btn" href="connexion.php" data-lien-compte aria-label="Espace client" title="Espace client"><svg
+        <a class="icon-btn" href="profil.php" data-lien-compte aria-label="Espace client" title="Espace client"><svg
             width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="8" r="4" />
@@ -221,7 +221,7 @@
         </div>
         <div class="cta-band__actions" id="cta-band-actions">
           <a class="btn btn--blanc" href="connexion.php">Créer mon compte</a>
-          <a class="btn btn--contour-blanc" href="catalogue.html">Voir le catalogue</a>
+          <a class="btn btn--contour-blanc" href="catalogue.php">Voir le catalogue</a>
         </div>
       </div>
     </section>
@@ -234,26 +234,26 @@
     <div class="container">
       <div class="footer__grid">
         <div class="footer__brand">
-          <a class="logo" href="index.html" style="color:#fff;">APPSTORE<span>.</span></a>
+          <a class="logo" href="index.php" style="color:#fff;">APPSTORE<span>.</span></a>
           <p>Boutique en ligne d'électronique et de matériel informatique. Commandez simplement, payez à la livraison.
           </p>
         </div>
         <nav aria-label="Navigation du pied de page">
           <h3>Navigation</h3>
           <ul>
-            <li><a href="index.html">Accueil</a></li>
-            <li><a href="catalogue.html">Catalogue</a></li>
-            <li><a href="panier.html">Panier</a></li>
-            <li><a href="contact.html">Contact</a></li>
+            <li><a href="index.php">Accueil</a></li>
+            <li><a href="catalogue.php">Catalogue</a></li>
+            <li><a href="panier.php">Panier</a></li>
+            <li><a href="contact.php">Contact</a></li>
           </ul>
         </nav>
         <nav aria-label="Catégories du pied de page">
           <h3>Catégories</h3>
           <ul>
-            <li><a href="catalogue.html?cat=audio">Audio</a></li>
-            <li><a href="catalogue.html?cat=informatique">Informatique</a></li>
-            <li><a href="catalogue.html?cat=gaming">Gaming</a></li>
-            <li><a href="catalogue.html?cat=accessoires">Accessoires</a></li>
+            <li><a href="catalogue.php?cat=audio">Audio</a></li>
+            <li><a href="catalogue.php?cat=informatique">Informatique</a></li>
+            <li><a href="catalogue.php?cat=gaming">Gaming</a></li>
+            <li><a href="catalogue.php?cat=accessoires">Accessoires</a></li>
           </ul>
         </nav>
         <div>

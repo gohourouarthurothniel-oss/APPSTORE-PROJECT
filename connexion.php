@@ -1,22 +1,33 @@
 <?php
+declare(strict_types=1);
+
 session_start();
-require_once './backend/config.php';
+require_once __DIR__ . '/backend/config.php';
 
 $erreur_connexion = '';
 $erreur_inscription = '';
 $onglet_actif = 'connexion';
 
+// Gestion sécurisée du paramètre de redirection (?retour=...)
+$retour = trim((string) ($_GET['retour'] ?? $_POST['retour'] ?? ''));
+if ($retour !== '' && (str_contains($retour, '://') || str_starts_with($retour, '//'))) {
+    $retour = '';
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
+    // ---------------------------------------------------------
+    // 1. INSCRIPTION CLIENT
+    // ---------------------------------------------------------
     if (isset($_POST['btn_inscription'])) {
         $onglet_actif      = 'inscription';
-        $nom_user          = trim($_POST['nom_inscription'] ?? '');
-        $date_naissance    = trim($_POST['naissance_inscription'] ?? '');
-        $contact_user      = trim($_POST['contact_inscription'] ?? '');
-        $email_user        = strtolower(trim($_POST['email_inscription'] ?? ''));
-        $localisation_user = trim($_POST['localisation_inscription'] ?? '');
-        $motdepasse_user   = $_POST['mdp_inscription'] ?? '';
-        $motdepasse2_user  = $_POST['mdp2_inscription'] ?? '';
+        $nom_user          = trim((string) ($_POST['nom_inscription'] ?? ''));
+        $date_naissance    = trim((string) ($_POST['naissance_inscription'] ?? ''));
+        $contact_user      = trim((string) ($_POST['contact_inscription'] ?? ''));
+        $email_user        = strtolower(trim((string) ($_POST['email_inscription'] ?? '')));
+        $localisation_user = trim((string) ($_POST['localisation_inscription'] ?? ''));
+        $motdepasse_user   = (string) ($_POST['mdp_inscription'] ?? '');
+        $motdepasse2_user  = (string) ($_POST['mdp2_inscription'] ?? '');
         $conditions        = isset($_POST['conditions']);
 
         if (
@@ -34,10 +45,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (!$conditions) {
             $erreur_inscription = 'Vous devez accepter les conditions générales.';
         } else {
-            $stmt = $db->prepare('SELECT Email_Client FROM client WHERE Email_Client = ? LIMIT 1');
-            $stmt->execute([$email_user]);
+            $stmtClient = $db->prepare('SELECT Id_Client FROM client WHERE LOWER(Email_Client) = ? LIMIT 1');
+            $stmtClient->execute([$email_user]);
 
-            if ($stmt->fetch(PDO::FETCH_ASSOC)) {
+            $stmtAdmin = $db->prepare('SELECT Id_Admin FROM administrateur WHERE LOWER(Email_Admin) = ? LIMIT 1');
+            $stmtAdmin->execute([$email_user]);
+
+            if ($stmtClient->fetch(PDO::FETCH_ASSOC) || $stmtAdmin->fetch(PDO::FETCH_ASSOC)) {
                 $erreur_inscription = 'Cet e-mail est déjà utilisé.';
             } else {
                 $hashedpassword = password_hash($motdepasse_user, PASSWORD_DEFAULT);
@@ -54,45 +68,114 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $contact_user,
                     $hashedpassword
                 ]);
+
+                $nouvelIdClient = (int) $db->lastInsertId();
+
                 session_regenerate_id(true);
+                unset($_SESSION['admin_id'], $_SESSION['admin_nom'], $_SESSION['livreur_id'], $_SESSION['livreur_nom']);
+                $_SESSION['client_id']      = $nouvelIdClient;
                 $_SESSION['nom']            = $nom_user;
                 $_SESSION['date_naissance'] = $date_naissance;
                 $_SESSION['email']          = $email_user;
                 $_SESSION['residence']      = $localisation_user;
                 $_SESSION['contact']        = $contact_user;
 
-                header('Location: catalogue.html');
+                $destinationClient = ($retour !== '' && !str_starts_with($retour, 'admin') && !str_starts_with($retour, 'livreur'))
+                    ? $retour
+                    : 'catalogue.php';
+                header('Location: ' . $destinationClient);
                 exit();
             }
         }
     }
 
+    // ---------------------------------------------------------
+    // 2. CONNEXION (ADMINISTRATEUR -> CLIENT -> LIVREUR)
+    // ---------------------------------------------------------
     if (isset($_POST['btn_connexion'])) {
         $onglet_actif    = 'connexion';
-        $email_user      = strtolower(trim($_POST['email_connexion'] ?? ''));
-        $motdepasse_user = $_POST['mdp_connexion'] ?? '';
+        $identifiant     = trim((string) ($_POST['email_connexion'] ?? ''));
+        $email_lower     = strtolower($identifiant);
+        $motdepasse_user = (string) ($_POST['mdp_connexion'] ?? '');
 
-        if ($email_user === '' || $motdepasse_user === '') {
+        if ($identifiant === '' || $motdepasse_user === '') {
             $erreur_connexion = 'Veuillez renseigner les informations de connexion.';
-        } elseif (!filter_var($email_user, FILTER_VALIDATE_EMAIL)) {
-            $erreur_connexion = 'Adresse e-mail invalide.';
         } else {
-            $stmt = $db->prepare('SELECT * FROM client WHERE Email_Client = ? LIMIT 1');
-            $stmt->execute([$email_user]);
-            $verified_user = $stmt->fetch(PDO::FETCH_ASSOC);
+            // A. Vérification dans la table administrateur
+            $stmtAdmin = $db->prepare('SELECT * FROM administrateur WHERE LOWER(Email_Admin) = ? LIMIT 1');
+            $stmtAdmin->execute([$email_lower]);
+            $admin = $stmtAdmin->fetch(PDO::FETCH_ASSOC);
 
-            if (!$verified_user || !password_verify($motdepasse_user, $verified_user['Mdp_Client'])) {
-                $erreur_connexion = 'E-mail ou mot de passe incorrect.';
+            if ($admin) {
+                if (!password_verify($motdepasse_user, (string) $admin['Mdp_Admin'])) {
+                    $erreur_connexion = 'Identifiant ou mot de passe incorrect.';
+                } else {
+                    session_regenerate_id(true);
+                    unset($_SESSION['client_id'], $_SESSION['livreur_id'], $_SESSION['livreur_nom']);
+                    $_SESSION['admin_id']  = (int) $admin['Id_Admin'];
+                    $_SESSION['admin_nom'] = (string) $admin['NomComplet_Admin'];
+                    $_SESSION['nom']       = (string) $admin['NomComplet_Admin'];
+                    $_SESSION['email']     = (string) $admin['Email_Admin'];
+
+                    $destinationAdmin = ($retour !== '' && !str_starts_with($retour, 'livreur'))
+                        ? $retour
+                        : 'admin.php';
+                    header('Location: ' . $destinationAdmin);
+                    exit();
+                }
             } else {
-                session_regenerate_id(true);
-                $_SESSION['nom']            = $verified_user['Nom_Complet'];
-                $_SESSION['date_naissance'] = $verified_user['Date_Naissance_Client'];
-                $_SESSION['email']          = $verified_user['Email_Client'];
-                $_SESSION['residence']      = $verified_user['Localisation_Client'];
-                $_SESSION['contact']        = $verified_user['Contact_Client'];
+                // B. Vérification dans la table client
+                $stmtClient = $db->prepare('SELECT * FROM client WHERE LOWER(Email_Client) = ? LIMIT 1');
+                $stmtClient->execute([$email_lower]);
+                $verified_user = $stmtClient->fetch(PDO::FETCH_ASSOC);
 
-                header('Location: catalogue.html');
-                exit();
+                if ($verified_user) {
+                    if (!password_verify($motdepasse_user, (string) $verified_user['Mdp_Client'])) {
+                        $erreur_connexion = 'Identifiant ou mot de passe incorrect.';
+                    } else {
+                        session_regenerate_id(true);
+                        unset($_SESSION['admin_id'], $_SESSION['admin_nom'], $_SESSION['livreur_id'], $_SESSION['livreur_nom']);
+                        $_SESSION['client_id']      = (int) $verified_user['Id_Client'];
+                        $_SESSION['nom']            = (string) $verified_user['Nom_Complet'];
+                        $_SESSION['date_naissance'] = (string) $verified_user['Date_Naissance_Client'];
+                        $_SESSION['email']          = (string) $verified_user['Email_Client'];
+                        $_SESSION['residence']      = (string) $verified_user['Localisation_Client'];
+                        $_SESSION['contact']        = (string) $verified_user['Contact_Client'];
+
+                        $destinationClient = ($retour !== '' && !str_starts_with($retour, 'admin') && !str_starts_with($retour, 'livreur'))
+                            ? $retour
+                            : 'catalogue.php';
+                        header('Location: ' . $destinationClient);
+                        exit();
+                    }
+                } else {
+                    // C. Vérification dans la table livreur (Actif = 1)
+                    $stmtLiv = $db->prepare('
+                        SELECT * FROM livreur
+                        WHERE (LOWER(Email_Livreur) = ? OR Contact_Livreur = ? OR LOWER(NomComplet_Livreur) = ?)
+                          AND Actif = 1
+                        LIMIT 1
+                    ');
+                    $stmtLiv->execute([$email_lower, $identifiant, $email_lower]);
+                    $livreur = $stmtLiv->fetch(PDO::FETCH_ASSOC);
+
+                    if ($livreur && password_verify($motdepasse_user, (string) $livreur['Mdp_Livreur'])) {
+                        session_regenerate_id(true);
+                        unset($_SESSION['admin_id'], $_SESSION['admin_nom'], $_SESSION['client_id']);
+                        $_SESSION['livreur_id']  = (int) $livreur['Id_Livreur'];
+                        $_SESSION['livreur_nom'] = (string) $livreur['NomComplet_Livreur'];
+                        $_SESSION['nom']         = (string) $livreur['NomComplet_Livreur'];
+                        $_SESSION['email']       = (string) ($livreur['Email_Livreur'] ?? '');
+
+                        $destinationLivreur = ($retour !== '' && !str_starts_with($retour, 'admin'))
+                            ? $retour
+                            : 'livreur.php';
+                        header('Location: ' . $destinationLivreur);
+                        exit();
+                    }
+
+                    $erreur_connexion = 'Identifiant ou mot de passe incorrect.';
+                }
             }
         }
     }
@@ -104,9 +187,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Espace client — Connexion / Inscription — APPSTORE</title>
+  <title>Connexion / Inscription — APPSTORE</title>
   <meta name="description"
-    content="Connectez-vous à votre espace client APPSTORE ou créez un compte pour commander et suivre vos livraisons.">
+    content="Connectez-vous à votre espace APPSTORE ou créez un compte client pour commander et suivre vos livraisons.">
   <meta name="theme-color" content="#f3f5f9">
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛍️</text></svg>">
@@ -123,16 +206,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
   <header class="header">
     <div class="container header__inner">
-      <a class="logo" href="index.html">APPSTORE<span>.</span></a>
+      <a class="logo" href="index.php">APPSTORE<span>.</span></a>
       <nav class="nav" aria-label="Navigation principale">
         <ul class="nav__list">
-          <li><a href="index.html">Accueil</a></li>
-          <li><a href="catalogue.html">Catalogue</a></li>
+          <li><a href="index.php">Accueil</a></li>
+          <li><a href="catalogue.php">Catalogue</a></li>
           <li><a href="contact.html">Contact</a></li>
         </ul>
       </nav>
       <div class="header__actions">
-        <a class="icon-btn" href="connexion.php" data-lien-compte aria-label="Espace client" title="Espace client"><svg
+        <a class="icon-btn" href="connexion.php" data-lien-compte aria-label="Compte" title="Compte"><svg
             width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="8" r="4" />
@@ -150,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <button class="icon-btn" type="button" id="menu-btn" data-ouvrir-menu aria-expanded="false"
           aria-controls="menu-mobile" aria-label="Ouvrir le menu">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" aria-hidden="true">
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 6h18M3 12h18M3 18h18" />
           </svg>
         </button>
@@ -161,7 +244,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <main id="contenu" class="auth-main">
     <h1 class="page-head"
       style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">
-      Espace client — connexion ou inscription
+      Connexion ou inscription — APPSTORE
     </h1>
     <div class="container">
       <div class="auth-sheet">
@@ -224,7 +307,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </aside>
 
         <div class="auth-panel">
-          <a class="logo auth-logo" href="index.html"
+          <a class="logo auth-logo" href="index.php"
             aria-label="Retour à l'accueil APPSTORE">APPSTORE<span>.</span></a>
 
           <div class="tabs tabs--auth" role="tablist" aria-label="Connexion ou inscription">
@@ -242,15 +325,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <section id="panneau-connexion" role="tabpanel" aria-labelledby="tab-connexion"
             <?= $onglet_actif !== 'connexion' ? 'hidden' : '' ?>>
             <?php if ($erreur_connexion !== ''): ?>
-              <p class="error-msg" role="alert" style="margin-bottom:12px;">
+              <p class="error-msg" role="alert" data-show="true" style="margin-bottom:12px;">
                 <?= htmlspecialchars($erreur_connexion, ENT_QUOTES, 'UTF-8') ?>
               </p>
             <?php endif; ?>
 
             <form class="form-card form-card--auth" id="form-connexion" novalidate method="POST" action="">
+              <input type="hidden" name="retour" value="<?= htmlspecialchars($retour, ENT_QUOTES, 'UTF-8') ?>">
+
               <div class="field">
-                <label for="email-connexion">Adresse e-mail</label>
-                <input id="email-connexion" aria-describedby="erreur-email-connexion" type="email" autocomplete="email"
+                <label for="email-connexion">Adresse e-mail (ou contact livreur)</label>
+                <input id="email-connexion" aria-describedby="erreur-email-connexion" type="text" autocomplete="username"
                   spellcheck="false" placeholder="Ex. aya.traore@example.com" name="email_connexion"
                   value="<?= htmlspecialchars($_POST['email_connexion'] ?? '', ENT_QUOTES, 'UTF-8') ?>" required>
                 <p class="error-msg" role="alert" id="erreur-email-connexion"></p>
@@ -278,7 +363,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               <button class="btn btn--primary" type="submit" name="btn_connexion">Se connecter</button>
             </form>
 
-            <p class="auth-switch">Pas encore de compte ?
+            <p class="auth-switch">Pas encore de compte client ?
               <button type="button" data-bascule-tab="tab-inscription">Créer un compte</button>
             </p>
           </section>
@@ -287,12 +372,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <section id="panneau-inscription" role="tabpanel" aria-labelledby="tab-inscription"
             <?= $onglet_actif !== 'inscription' ? 'hidden' : '' ?>>
             <?php if ($erreur_inscription !== ''): ?>
-              <p class="error-msg" role="alert" style="margin-bottom:12px;">
+              <p class="error-msg" role="alert" data-show="true" style="margin-bottom:12px;">
                 <?= htmlspecialchars($erreur_inscription, ENT_QUOTES, 'UTF-8') ?>
               </p>
             <?php endif; ?>
 
             <form class="form-card form-card--auth" id="form-inscription" novalidate method="POST" action="">
+              <input type="hidden" name="retour" value="<?= htmlspecialchars($retour, ENT_QUOTES, 'UTF-8') ?>">
+
               <div class="field">
                 <label for="nom-inscription">Nom complet</label>
                 <input id="nom-inscription" aria-describedby="erreur-nom-inscription" type="text" autocomplete="name"
@@ -373,83 +460,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
               </div>
 
-              <div class="field auth-consent">
-                <input id="conditions" type="checkbox" style="width:18px;height:18px;min-height:0;margin-top:3px;"
-                  required name="conditions" aria-describedby="erreur-conditions">
-                <label for="conditions" style="font-weight:400;font-size:.85rem;">
-                  J'accepte les conditions générales et le principe du paiement à la livraison.
-                </label>
-              </div>
-              <p class="error-msg" role="alert" id="erreur-conditions" style="margin-top:-4px;"></p>
+              <label class="checkbox">
+                <input type="checkbox" name="conditions" value="1" <?= isset($_POST['conditions']) ? 'checked' : '' ?> required>
+                <span>J'accepte les conditions générales d'utilisation et de livraison à la réception.</span>
+              </label>
+              <p class="error-msg" role="alert" id="erreur-conditions"></p>
 
               <button class="btn btn--primary" type="submit" name="btn_inscription">Créer mon compte</button>
             </form>
 
-            <p class="auth-switch">Déjà un compte ?
+            <p class="auth-switch">Déjà inscrit ?
               <button type="button" data-bascule-tab="tab-connexion">Se connecter</button>
             </p>
           </section>
         </div>
+
       </div>
     </div>
-
-    <dialog class="confirm-dialog" id="dialog-reset" aria-labelledby="titre-reset">
-      <h2 id="titre-reset">Réinitialiser le mot de passe</h2>
-      <p>Indiquez l'e-mail ou le numéro associé à votre compte. Un lien de réinitialisation vous sera envoyé.</p>
-      <form id="form-reset" method="POST" action="" novalidate>
-        <div class="field">
-          <label for="reset-identifiant">E-mail ou téléphone</label>
-          <input id="reset-identifiant" name="identifiant" type="text" autocomplete="username" required>
-          <p class="error-msg" role="alert" id="erreur-reset-identifiant"></p>
-        </div>
-        <div class="confirm-dialog__actions">
-          <button class="btn btn--ghost" type="button" data-fermer-reset>Annuler</button>
-          <button class="btn btn--primary" type="submit">Envoyer le lien</button>
-        </div>
-      </form>
-    </dialog>
   </main>
 
-  <footer class="footer" data-footer-role="public">
-    <div class="container">
-      <div class="footer__grid">
-        <div class="footer__brand">
-          <a class="logo" href="index.html" style="color:#fff;">APPSTORE<span>.</span></a>
-          <p>Boutique en ligne d'électronique et de matériel informatique. Commandez simplement, payez à la livraison.
-          </p>
-        </div>
-        <nav aria-label="Navigation du pied de page">
-          <h3>Navigation</h3>
-          <ul>
-            <li><a href="index.html">Accueil</a></li>
-            <li><a href="catalogue.html">Catalogue</a></li>
-            <li><a href="panier.html">Panier</a></li>
-            <li><a href="contact.html">Contact</a></li>
-          </ul>
-        </nav>
-        <nav aria-label="Catégories du pied de page">
-          <h3>Catégories</h3>
-          <ul>
-            <li><a href="catalogue.html?cat=audio">Audio</a></li>
-            <li><a href="catalogue.html?cat=informatique">Informatique</a></li>
-            <li><a href="catalogue.html?cat=gaming">Gaming</a></li>
-            <li><a href="catalogue.html?cat=accessoires">Accessoires</a></li>
-          </ul>
-        </nav>
-        <div>
-          <h3>Informations</h3>
-          <ul>
-            <li>Paiement à la livraison uniquement</li>
-            <li>Prix en francs CFA (XOF)</li>
-            <li>Livraison 24 – 48 h</li>
-          </ul>
-        </div>
-      </div>
-      <p class="footer__legal">© 2026 APPSTORE — Projet étudiant L2 Informatique</p>
-    </div>
-  </footer>
-
-  <script src="js/data.js" defer></script>
   <script src="js/ui.js" defer></script>
   <script src="js/connexion.js" defer></script>
 </body>

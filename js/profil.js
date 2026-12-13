@@ -1,134 +1,171 @@
 /* =============================================================
-   PROJECT : APPSTORE — Boutique en ligne (Front-end only)
+   PROJECT : APPSTORE — Boutique en ligne
    FILE    : js/profil.js
-   PAGE    : profil.html   (Mon profil — F-02 : consultation et
-             mise à jour du compte client, déconnexion)
+   PAGE    : profil.php   (Profil client synchronisé MySQL)
    ============================================================= */
 
 "use strict";
 
-/* ---------- Redirection si non connecté ---------- */
-
-function exigerSession() {
-  const session = Session.lire();
-  if (!session) {
-    Toast.afficher("Connectez-vous pour accéder à votre profil.", "info");
-    window.location.href = "connexion.html";
-    return null;
+function marquerErreurProfil(champ, errId, message) {
+  const el = $(`#${errId}`);
+  if (champ) champ.setAttribute("aria-invalid", message ? "true" : "false");
+  if (el) {
+    el.textContent = message;
+    el.dataset.show = String(Boolean(message));
   }
-  return session;
 }
 
-/* ---------- Rendu du profil ---------- */
+function validerFormProfil() {
+  const nomInput = $("#profil-nom");
+  const contactInput = $("#profil-contact");
+  const locInput = $("#profil-localisation");
 
-function peindreProfil(session) {
-  $("#acc-profil").textContent = `Bonjour, ${session.nomComplet} !`;
-  $("#p-email").value = session.email;
-  $("#p-nom").value = session.nomComplet;
-  $("#p-contact").value = session.contact;
-  $("#p-localisation").value = session.localisation;
+  const nomVal = nomInput?.value.trim() ?? "";
+  const contactVal = contactInput?.value.trim() ?? "";
+  const locVal = locInput?.value.trim() ?? "";
+  const chiffres = contactVal.replace(/\D/g, "");
 
-  const commandes = commandesStockees().filter(
-    (c) => c.client && c.client.contact === session.contact
-  );
-  const total = commandes
-    .filter((c) => codeStatut(c.statut) !== "annulee")
-    .reduce((somme, c) => somme + (c.prixTotal || 0), 0);
+  const msgNom = nomVal ? "" : "Le nom complet est obligatoire.";
+  const msgContact = chiffres.length >= 8 ? "" : "Saisissez un numéro de téléphone valide (8 chiffres minimum).";
+  const msgLoc = locVal ? "" : "La localisation est obligatoire.";
 
-  $("#statut-commandes").textContent = commandes.length;
-  $("#statut-total").textContent = formatFCFA(total);
-}
+  marquerErreurProfil(nomInput, "erreur-profil-nom", msgNom);
+  marquerErreurProfil(contactInput, "erreur-profil-contact", msgContact);
+  marquerErreurProfil(locInput, "erreur-profil-localisation", msgLoc);
 
-/* ---------- Validation + enregistrement ---------- */
-
-function validerChampProfil(champ) {
-  const valeur = champ.value.trim();
-  if (valeur === "") {
-    return "Ce champ est obligatoire. Merci de le remplir pour continuer.";
+  const premierInvalide = msgNom ? nomInput : msgContact ? contactInput : msgLoc ? locInput : null;
+  if (premierInvalide) {
+    premierInvalide.focus();
+    if (typeof secouer === "function") secouer(premierInvalide);
+    return false;
   }
-  if (champ.id === "p-contact") {
-    if (valeur.replace(/[^\d]/g, "").length < 8) {
-      return "Numéro incomplet : saisissez au moins 8 chiffres (ex. +225 05 44 55 66 77).";
-    }
-  }
-  return "";
+
+  return true;
 }
 
-function marquerErreurProfil(champ, texte) {
-  const bloc = champ.closest(".field");
-  bloc.querySelector(".error-msg").textContent = texte;
-  bloc.querySelector(".error-msg").dataset.show = String(texte !== "");
-  champ.setAttribute("aria-invalid", texte === "" ? "false" : "true");
+function hydraterProfilInitial() {
+  const p = window.PROFIL_CLIENT_BDD;
+  if (!p || typeof p !== "object") return;
+
+  const emailEl = $("#profil-email");
+  const nomEl = $("#profil-nom");
+  const contactEl = $("#profil-contact");
+  const locEl = $("#profil-localisation");
+  const bienvenueEl = $("#bienvenue-profil");
+
+  if (emailEl && !emailEl.value && p.email) emailEl.value = p.email;
+  if (nomEl && !nomEl.value && p.nom) nomEl.value = p.nom;
+  if (contactEl && !contactEl.value && p.contact) contactEl.value = p.contact;
+  if (locEl && !locEl.value && p.localisation) locEl.value = p.localisation;
+  if (bienvenueEl && p.nom) bienvenueEl.textContent = `Bienvenue, ${p.nom} !`;
 }
 
-function installerEdition(session) {
+function installerSoumissionProfil() {
   const form = $("#form-profil");
-  ["p-nom", "p-contact", "p-localisation"].forEach((id) => {
-    const champ = $(`#${id}`);
-    champ.addEventListener("input", () => {
-      if (champ.getAttribute("aria-invalid") === "true") {
-        marquerErreurProfil(champ, validerChampProfil(champ));
+  if (!form) return;
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!validerFormProfil()) return;
+
+    const btn = $("#btn-enregistrer-profil");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Enregistrement…";
+    }
+
+    try {
+      const body = new URLSearchParams({
+        action: "update_profil",
+        nom: $("#profil-nom").value.trim(),
+        contact: $("#profil-contact").value.trim(),
+        localisation: $("#profil-localisation").value.trim(),
+      });
+
+      const res = await fetch("profil.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Impossible de mettre à jour le profil.");
       }
-    });
-  });
 
-  form.addEventListener("submit", (evenement) => {
-    evenement.preventDefault();
-    const champs = ["p-nom", "p-contact", "p-localisation"];
-    let premierInvalide = null;
+      if (data.profil) {
+        window.PROFIL_CLIENT_BDD = { ...window.PROFIL_CLIENT_BDD, ...data.profil };
+        const bienvenueEl = $("#bienvenue-profil");
+        if (bienvenueEl && data.profil.nom) {
+          bienvenueEl.textContent = `Bienvenue, ${data.profil.nom} !`;
+        }
+      }
 
-    champs.forEach((id) => {
-      const champ = $(`#${id}`);
-      const message = validerChampProfil(champ);
-      marquerErreurProfil(champ, message);
-      if (message && !premierInvalide) premierInvalide = champ;
-    });
-
-    if (premierInvalide) {
-      premierInvalide.focus();
-      return;
+      if (typeof Toast !== "undefined" && Toast.afficher) {
+        Toast.afficher(data.message || "Profil mis à jour avec succès.", "success");
+      }
+    } catch (err) {
+      if (typeof Toast !== "undefined" && Toast.afficher) {
+        Toast.afficher(err.message || "Erreur lors de l'enregistrement.", "error");
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Enregistrer les modifications";
+      }
     }
-
-    /* Mise à jour du compte stocké + de la session */
-    const utilisateurs = JSON.parse(
-      localStorage.getItem(CLE_UTILISATEURS) || "[]"
-    );
-    const index = utilisateurs.findIndex((u) => u.id === session.id);
-    if (index !== -1) {
-      utilisateurs[index].nomComplet = $("#p-nom").value.trim();
-      utilisateurs[index].contact = $("#p-contact").value.trim();
-      utilisateurs[index].localisation = $("#p-localisation").value.trim();
-      localStorage.setItem(CLE_UTILISATEURS, JSON.stringify(utilisateurs));
-    }
-
-    Session.connecter(utilisateurs[index] || {
-      ...session,
-      nomComplet: $("#p-nom").value.trim(),
-      contact: $("#p-contact").value.trim(),
-      localisation: $("#p-localisation").value.trim(),
-    });
-
-    peindreProfil(Session.lire());
-    Toast.afficher("Vos informations ont été enregistrées.", "success");
-  });
-
-  $("#btn-deconnexion").addEventListener("click", () => {
-    confirmerAction(
-      "Se déconnecter ?",
-      "Vous devrez vous reconnecter pour accéder à votre profil et à vos commandes.",
-      () => Session.deconnexion("index.html")
-    );
   });
 }
 
-/* ---------- Initialisation ---------- */
+function installerDeconnexionProfil() {
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("#btn-deconnexion-profil, [data-deconnexion]");
+    if (!btn) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    btn.disabled = true;
+    btn.textContent = "Déconnexion…";
+
+    try {
+      let deconnecte = false;
+
+      for (const url of ["deconnexion.php", "backend/deconnexion.php"]) {
+        try {
+          const r = await fetch(url, {
+            method: "POST",
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+          });
+          if (r.ok) {
+            deconnecte = true;
+            break;
+          }
+        } catch {
+          // Essayer l'URL suivante
+        }
+      }
+
+      if (!deconnecte) {
+        await fetch("profil.php", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          body: new URLSearchParams({ action: "deconnexion" }).toString(),
+        });
+      }
+    } finally {
+      window.location.href = "connexion.php";
+    }
+  }, true);
+}
 
 function initProfil() {
-  initUI();
-  const session = exigerSession();
-  if (!session) return;
-  peindreProfil(session);
-  installerEdition(session);
+  if (typeof initUI === "function") initUI();
+  hydraterProfilInitial();
+  installerSoumissionProfil();
+  installerDeconnexionProfil();
 }
 
 document.addEventListener("DOMContentLoaded", initProfil);

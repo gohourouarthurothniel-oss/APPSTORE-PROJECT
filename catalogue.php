@@ -4,16 +4,16 @@ declare(strict_types=1);
 session_start();
 require_once './backend/config.php';
 
-$cat = trim($_GET['cat'] ?? 'tous');
-$q   = trim($_GET['q'] ?? '');
+$cat = trim((string) ($_GET['cat'] ?? 'tous'));
+$q   = trim((string) ($_GET['q'] ?? ''));
 
 $sql = 'SELECT Id_Produit, Nom_Produit, Categorie_Produit, Description_Produit, Image_Produit, Stock_Produit, SeuilAlerte_Produit, PrixUnitaire_Produit
         FROM produit
         WHERE 1=1';
 $params = [];
 
-if ($cat !== '' && $cat !== 'tous') {
-    $sql .= ' AND Categorie_Produit = :cat';
+if ($cat !== '' && strtolower($cat) !== 'tous') {
+    $sql .= ' AND LOWER(Categorie_Produit) = LOWER(:cat)';
     $params[':cat'] = $cat;
 }
 
@@ -30,9 +30,9 @@ $produitsBDD = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $produitsFormates = array_map(static function (array $row): array {
     return [
-        'id'          => (int) $row['Id_Produit'],
-        'nom'         => (string) $row['Nom_Produit'],
-        'categorie'   => (string) $row['Categorie_Produit'],
+        'id'          => (int) ($row['Id_Produit'] ?? 0),
+        'nom'         => (string) ($row['Nom_Produit'] ?? ''),
+        'categorie'   => (string) ($row['Categorie_Produit'] ?? ''),
         'description' => (string) ($row['Description_Produit'] ?? ''),
         'image'       => (string) ($row['Image_Produit'] ?? ''),
         'stock'       => (int) ($row['Stock_Produit'] ?? 0),
@@ -66,12 +66,12 @@ $produitsFormates = array_map(static function (array $row): array {
         <ul class="nav__list">
           <li><a href="index.php">Accueil</a></li>
           <li><a href="catalogue.php" aria-current="page">Catalogue</a></li>
-          <li><a href="contact.html">Contact</a></li>
+          <li><a href="contact.php">Contact</a></li>
         </ul>
       </nav>
 
       <div class="header__actions">
-        <a class="icon-btn" href="connexion.php" data-lien-compte aria-label="Espace client" title="Espace client">
+        <a class="icon-btn" href="profil.php" data-lien-compte aria-label="Espace client" title="Espace client">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>
           </svg>
@@ -142,7 +142,7 @@ $produitsFormates = array_map(static function (array $row): array {
             <li><a href="index.php">Accueil</a></li>
             <li><a href="catalogue.php">Catalogue</a></li>
             <li><a href="panier.php">Panier</a></li>
-            <li><a href="contact.html">Contact</a></li>
+            <li><a href="contact.php">Contact</a></li>
           </ul>
         </nav>
         <nav aria-label="Catégories du pied de page">

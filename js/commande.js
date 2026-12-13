@@ -3,8 +3,8 @@
    FILE    : js/commande.js
    PAGE    : commande.php   (Validation de commande, F-06 / F-07)
    RÔLE    : - validation du formulaire de livraison
-             - récapitulatif basé sur window.PRODUITS_BDD
-             - envoi vers api/passer_commande.php (sp_passer_commande)
+             - récapitulatif basé sur window.PRODUITS_BDD via Panier
+             - envoi vers api/passer_commande.php
    ============================================================= */
 
 "use strict";
@@ -16,13 +16,24 @@ const CHAMPS = [
   { id: "adresse", erreurId: "erreur-adresse" },
 ];
 
+function definirEtapeStepper(indexActif) {
+  $$("#etapes li").forEach((li, index) => {
+    if (index === indexActif) {
+      li.setAttribute("aria-current", "step");
+    } else {
+      li.removeAttribute("aria-current");
+    }
+  });
+}
+
 function messageErreur(champ) {
   const valeur = champ.value.trim();
 
   if (valeur === "") {
-    return `Le champ « ${$("label", champ.closest(".field"))?.textContent.toLowerCase() ??
-      champ.id
-      } » est obligatoire. Merci de le remplir pour continuer.`;
+    const labelTexte =
+      $("label", champ.closest(".field"))?.textContent.trim().toLowerCase() ??
+      champ.id;
+    return `Le champ « ${labelTexte} » est obligatoire. Merci de le remplir pour continuer.`;
   }
 
   if (champ.id === "contact") {
@@ -81,7 +92,7 @@ function validerFormulaire() {
 
   if (premierInvalide) {
     premierInvalide.focus();
-    secouer(premierInvalide);
+    if (typeof secouer === "function") secouer(premierInvalide);
     return false;
   }
 
@@ -89,14 +100,28 @@ function validerFormulaire() {
 }
 
 function peindreRecap() {
-  const lignes = Panier.lignes();
+  const vueConfirmation = $("#vue-confirmation");
+  if (vueConfirmation && !vueConfirmation.hidden) {
+    return;
+  }
+
+  const lignes = typeof Panier !== "undefined" && typeof Panier.lignes === "function"
+    ? Panier.lignes()
+    : [];
   const vueCommande = $("#vue-commande");
   const commandeVide = $("#commande-vide");
   const recap = $("#recap-commande");
 
-  if (vueCommande) vueCommande.hidden = lignes.length === 0;
-  if (commandeVide) commandeVide.hidden = lignes.length > 0;
+  const estVide = lignes.length === 0;
+  definirEtapeStepper(estVide ? 0 : 1);
+
+  if (vueCommande) vueCommande.hidden = estVide;
+  if (commandeVide) commandeVide.hidden = !estVide;
   if (!recap) return;
+
+  const sousTotal = typeof Panier !== "undefined" && typeof Panier.sousTotal === "function"
+    ? Panier.sousTotal()
+    : lignes.reduce((acc, { produit, qte }) => acc + Number(produit?.prix ?? 0) * Number(qte ?? 1), 0);
 
   recap.innerHTML = `
     <h2 style="font-family:var(--font-display);font-size:1.1rem;">Votre commande</h2>
@@ -105,15 +130,15 @@ function peindreRecap() {
       .map(
         ({ produit, qte }) => `
         <li class="recap__line">
-          <span>${qte} × ${echapperHTML(produit.nom)}</span>
-          <span class="num">${formatFCFA(Number(produit.prix ?? 0) * qte)}</span>
+          <span>${Number(qte)} × ${echapperHTML(produit.nom)}</span>
+          <span class="num">${formatFCFA(Number(produit.prix ?? 0) * Number(qte))}</span>
         </li>`
       )
       .join("")}
     </ul>
     <div class="summary-row summary-row--total">
       <span>Total</span>
-      <span class="num">${formatFCFA(Panier.sousTotal())}</span>
+      <span class="num">${formatFCFA(sousTotal)}</span>
     </div>
     <p style="font-size:.8rem;color:var(--clr-muted);">
       Les prix sont figés et le total est recalculé côté serveur lors de l'enregistrement.
@@ -121,7 +146,11 @@ function peindreRecap() {
 }
 
 async function validerEtEnvoyer() {
-  if (Panier.nombreArticles() === 0) {
+  const nbArticles = typeof Panier !== "undefined" && typeof Panier.nombreArticles === "function"
+    ? Panier.nombreArticles()
+    : 0;
+
+  if (nbArticles === 0) {
     peindreRecap();
     return;
   }
@@ -166,11 +195,16 @@ async function validerEtEnvoyer() {
 
     Panier.vider();
 
+    const cmd = data.commande || {};
+    const idCmd = Number(cmd.id_commande ?? 0);
     const confirmation = {
-      idCommande: data.commande.id_commande,
-      reference: `CMD-${String(data.commande.id_commande).padStart(5, "0")}`,
-      statut: data.commande.statut || "en_attente",
-      prixTotal: Number(data.commande.prix_total ?? 0),
+      idCommande: idCmd,
+      reference: idCmd > 0 ? `CMD-${String(idCmd).padStart(5, "0")}` : "CMD-CONFIRMEE",
+      statut: String(cmd.statut ?? "en attente"),
+      prixTotal: Number(
+        cmd.prix_total ??
+        lignes.reduce((acc, { produit, qte }) => acc + Number(produit.prix ?? 0) * Number(qte), 0)
+      ),
       client: {
         nomComplet: payload.nom,
         contact: payload.contact,
@@ -179,8 +213,8 @@ async function validerEtEnvoyer() {
       },
       lignesCommande: lignes.map(({ produit, qte }) => ({
         nomProduit: produit.nom,
-        quantite: qte,
-        prixTotalLigne: Number(produit.prix ?? 0) * qte,
+        quantite: Number(qte),
+        prixTotalLigne: Number(produit.prix ?? 0) * Number(qte),
       })),
     };
 
@@ -205,11 +239,11 @@ function peindreConfirmation(commande) {
   if (!vueConfirmation) return;
 
   vueConfirmation.hidden = false;
+  definirEtapeStepper(2);
 
-  $$("#etapes li").forEach((li, index) => {
-    if (index === 2) li.setAttribute("aria-current", "step");
-    else li.removeAttribute("aria-current");
-  });
+  const labelStatut = typeof libelleStatut === "function"
+    ? libelleStatut(commande.statut)
+    : commande.statut;
 
   vueConfirmation.innerHTML = `
     <div class="confirm-hero">
@@ -223,7 +257,7 @@ function peindreConfirmation(commande) {
       </p>
       <p class="order-ref num">${echapperHTML(commande.reference)}</p>
       <span class="pdp__badge" style="background:#e8f1fd;color:var(--clr-info);">
-        Statut : ${libelleStatut(commande.statut)}
+        Statut : ${echapperHTML(labelStatut)}
       </span>
 
       <div class="cart-summary" style="position:static;width:100%;text-align:left;">
@@ -266,8 +300,7 @@ function initCommande() {
   installerValidation();
 
   document.addEventListener("panier:maj", () => {
-    const vueConf = $("#vue-confirmation");
-    if (!vueConf || vueConf.hidden) peindreRecap();
+    peindreRecap();
   });
 
   peindreRecap();
