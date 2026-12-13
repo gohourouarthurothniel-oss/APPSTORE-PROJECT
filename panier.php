@@ -1,3 +1,38 @@
+<?php
+declare(strict_types=1);
+
+session_start();
+require_once './backend/config.php';
+
+$stmt = $db->prepare('
+    SELECT
+        Id_Produit,
+        Nom_Produit,
+        Categorie_Produit,
+        Description_Produit,
+        Image_Produit,
+        Stock_Produit,
+        SeuilAlerte_Produit,
+        PrixUnitaire_Produit
+    FROM produit
+    ORDER BY Id_Produit DESC
+');
+$stmt->execute();
+$produitsBDD = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$produitsFormates = array_map(static function (array $row): array {
+    return [
+        'id'          => (int) $row['Id_Produit'],
+        'nom'         => (string) $row['Nom_Produit'],
+        'categorie'   => (string) $row['Categorie_Produit'],
+        'description' => (string) ($row['Description_Produit'] ?? ''),
+        'image'       => (string) ($row['Image_Produit'] ?? ''),
+        'stock'       => (int) ($row['Stock_Produit'] ?? 0),
+        'seuilAlerte' => (int) ($row['SeuilAlerte_Produit'] ?? 5),
+        'prix'        => (int) ($row['PrixUnitaire_Produit'] ?? 0),
+    ];
+}, $produitsBDD);
+?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -22,19 +57,27 @@
       <nav class="nav" aria-label="Navigation principale">
         <ul class="nav__list">
           <li><a href="index.html">Accueil</a></li>
-          <li><a href="catalogue.html">Catalogue</a></li>
+          <li><a href="catalogue.php">Catalogue</a></li>
           <li><a href="contact.html">Contact</a></li>
         </ul>
       </nav>
 
       <div class="header__actions">
-        <a class="icon-btn" href="connexion.html" data-lien-compte aria-label="Espace client" title="Espace client"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        <a class="icon-btn" href="connexion.php" data-lien-compte aria-label="Espace client" title="Espace client">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>
+          </svg>
+        </a>
         <button class="icon-btn" type="button" data-ouvrir-tiroir aria-haspopup="dialog" aria-label="Ouvrir le panier">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+          </svg>
           <span class="badge" data-badge-panier hidden>0</span>
         </button>
         <button class="icon-btn" type="button" id="menu-btn" data-ouvrir-menu aria-expanded="false" aria-controls="menu-mobile" aria-label="Ouvrir le menu">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 6h18M3 12h18M3 18h18"/>
+          </svg>
         </button>
       </div>
     </div>
@@ -60,7 +103,7 @@
       <div class="empty" id="panier-vide" hidden>
         <strong>Votre panier est vide</strong>
         <p>Ajoutez des produits au panier depuis le catalogue, ils apparaîtront ici.</p>
-        <a class="btn btn--primary" href="catalogue.html" style="margin-top:var(--sp-3);">Découvrir le catalogue</a>
+        <a class="btn btn--primary" href="catalogue.php" style="margin-top:var(--sp-3);">Découvrir le catalogue</a>
       </div>
     </div>
   </main>
@@ -76,18 +119,18 @@
           <h3>Navigation</h3>
           <ul>
             <li><a href="index.html">Accueil</a></li>
-            <li><a href="catalogue.html">Catalogue</a></li>
-            <li><a href="panier.html">Panier</a></li>
+            <li><a href="catalogue.php">Catalogue</a></li>
+            <li><a href="panier.php">Panier</a></li>
             <li><a href="contact.html">Contact</a></li>
           </ul>
         </nav>
         <nav aria-label="Catégories du pied de page">
           <h3>Catégories</h3>
           <ul>
-            <li><a href="catalogue.html?cat=audio">Audio</a></li>
-            <li><a href="catalogue.html?cat=informatique">Informatique</a></li>
-            <li><a href="catalogue.html?cat=gaming">Gaming</a></li>
-            <li><a href="catalogue.html?cat=accessoires">Accessoires</a></li>
+            <li><a href="catalogue.php?cat=audio">Audio</a></li>
+            <li><a href="catalogue.php?cat=informatique">Informatique</a></li>
+            <li><a href="catalogue.php?cat=gaming">Gaming</a></li>
+            <li><a href="catalogue.php?cat=accessoires">Accessoires</a></li>
           </ul>
         </nav>
         <div>
@@ -99,11 +142,13 @@
           </ul>
         </div>
       </div>
-      <p class="footer__legal">© 2026 APPSTORE — Projet étudiant L2 Informatique · Maquette Front-end (données de démonstration)</p>
+      <p class="footer__legal">© 2026 APPSTORE — Projet étudiant L2 Informatique</p>
     </div>
   </footer>
 
-  <script src="js/data.js" defer></script>
+  <script>
+    window.PRODUITS_BDD = <?= json_encode($produitsFormates, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  </script>
   <script src="js/ui.js" defer></script>
   <script src="js/panier.js" defer></script>
 </body>

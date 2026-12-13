@@ -1,11 +1,9 @@
 /* =============================================================
-   PROJECT : APPSTORE — Boutique en ligne (Front-end only)
+   PROJECT : APPSTORE — Boutique en ligne
    FILE    : js/catalogue.js
-   PAGE    : catalogue.html  (Catalogue complet — F-03)
+   PAGE    : catalogue.php  (Catalogue complet — F-03)
    RÔLE    : - recherche par nom + filtre par catégorie
-             - rendu dynamique de la grille de produits
-   INTEGRATION BACK-END : remplacer listeProduits() par un appel
-             api/produits.php (pagination côté serveur à prévoir).
+             - rendu dynamique de la grille de produits depuis MySQL
    ============================================================= */
 
 "use strict";
@@ -15,13 +13,18 @@ const etatCatalogue = {
   categorie: "tous",
 };
 
+function obtenirProduitsCatalogue() {
+  return Array.isArray(window.PRODUITS_BDD) ? window.PRODUITS_BDD : [];
+}
+
 /* ---------- Filtres (F-03) ---------- */
 
 function peindreChips() {
   const conteneur = $("[data-chips]");
-  const boutonTous = `<button class="chip" type="button" data-cat="tous" aria-pressed="${
-    etatCatalogue.categorie === "tous"
-  }">Tous</button>`;
+  if (!conteneur || typeof CATEGORIES === "undefined") return;
+
+  const boutonTous = `<button class="chip" type="button" data-cat="tous" aria-pressed="${etatCatalogue.categorie === "tous"
+    }">Tous</button>`;
   const boutons = CATEGORIES.map(
     (categorie) =>
       `<button class="chip" type="button" data-cat="${echapperHTML(
@@ -37,32 +40,37 @@ function appliquerFiltres(options = {}) {
   const recherche = etatCatalogue.recherche.trim().toLowerCase();
   const categorie = etatCatalogue.categorie;
 
-  const resultats = listeProduits().filter((produit) => {
-    const correspondNom = produit.nom.toLowerCase().includes(recherche);
+  const resultats = obtenirProduitsCatalogue().filter((produit) => {
+    const correspondNom = String(produit.nom || "").toLowerCase().includes(recherche);
     const correspondCat =
       categorie === "tous" || produit.categorie === categorie;
     return correspondNom && correspondCat;
   });
 
   const grille = $("#grille-produits");
-  grille.innerHTML = resultats.map((p) => carteProduitHTML(p)).join("");
-  installerSecoursImages(grille);
+  if (grille) {
+    grille.innerHTML = resultats.map((p) => carteProduitHTML(p)).join("");
+    installerSecoursImages(grille);
+  }
 
-  $("#catalogue-vide").hidden = resultats.length > 0;
+  const vide = $("#catalogue-vide");
+  if (vide) vide.hidden = resultats.length > 0;
+
   majCompte(resultats);
 
-  /* L'état des filtres est reflété dans l'URL (partageable) */
   if (!options.updateUrl) return;
 
   const params = new URLSearchParams();
   if (categorie !== "tous") params.set("cat", categorie);
   if (recherche) params.set("q", recherche);
   const query = params.toString();
-  history.replaceState(null, "", query ? `catalogue.html?${query}` : "catalogue.html");
+  history.replaceState(null, "", query ? `catalogue.php?${query}` : "catalogue.php");
 }
 
 function majCompte(resultats) {
   const compte = $("#compte-produits");
+  if (!compte) return;
+
   const recherche = etatCatalogue.recherche.trim();
   compte.textContent =
     recherche.length > 0
@@ -73,23 +81,24 @@ function majCompte(resultats) {
 /* ---------- Initialisation de la page ---------- */
 
 function initCatalogue() {
-  initUI();
+  if (typeof initUI === "function") initUI();
 
-  /* Restaure les filtres depuis l'URL (?cat=…&q=…) */
   const params = new URLSearchParams(location.search);
-  etatCatalogue.categorie = CATEGORIES.some(
+  const categoriesDispo = typeof CATEGORIES !== "undefined" ? CATEGORIES : [];
+  etatCatalogue.categorie = categoriesDispo.some(
     (c) => c.id === params.get("cat")
   )
     ? params.get("cat")
     : "tous";
   etatCatalogue.recherche = params.get("q") ?? "";
-  $("#champ-recherche").value = etatCatalogue.recherche;
+
+  const champRecherche = $("#champ-recherche");
+  if (champRecherche) champRecherche.value = etatCatalogue.recherche;
 
   peindreChips();
   appliquerFiltres();
 
-  /* Recherche par nom (avec petit délai anti-rendements intempestifs) */
-  $("#champ-recherche").addEventListener(
+  champRecherche?.addEventListener(
     "input",
     debounce((evenement) => {
       etatCatalogue.recherche = evenement.target.value;
@@ -97,8 +106,7 @@ function initCatalogue() {
     }, 160)
   );
 
-  /* Filtre par catégorie */
-  $("[data-chips]").addEventListener("click", (evenement) => {
+  $("[data-chips]")?.addEventListener("click", (evenement) => {
     const chip = evenement.target.closest("[data-cat]");
     if (!chip) return;
     etatCatalogue.categorie = chip.dataset.cat;
@@ -106,16 +114,13 @@ function initCatalogue() {
     appliquerFiltres({ updateUrl: true });
   });
 
-  /* Entrée dans le champ de recherche : pas de rechargement de page. */
-  const formulaire = $("#champ-recherche").closest("form");
+  const formulaire = champRecherche?.closest("form");
   if (formulaire) {
     formulaire.addEventListener("submit", (evenement) => evenement.preventDefault());
   }
 
-  /* Focus la recherche si l'utilisateur arrive avec une recherche
-     dans l'URL (expérience fluide) */
-  if (etatCatalogue.recherche) {
-    $("#champ-recherche").focus({ preventScroll: true });
+  if (etatCatalogue.recherche && champRecherche) {
+    champRecherche.focus({ preventScroll: true });
   }
 }
 

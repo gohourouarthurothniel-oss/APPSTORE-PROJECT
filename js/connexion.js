@@ -1,15 +1,9 @@
 /* =============================================================
-   PROJECT : APPSTORE — Boutique en ligne (Front-end only)
+   PROJECT : APPSTORE — Boutique en ligne
    FILE    : js/connexion.js
-   PAGE    : connexion.html   (F-01 Inscription / F-02 Connexion)
-   MODE    : SIMULATION CLIENT — les comptes sont stockés dans le
-             navigateur. Toute la logique d'authentification est
-             isolée ici pour une migration PHP sans réécriture HTML.
-   TODO BACK-END PHP :
-             - api/connexion.php  (password_verify + session_start)
-             - api/inscription.php (password_hash, e-mail unique)
-             - api/reset-password.php (token à usage unique par e-mail)
-             - api/session.php (rôle, expiration, régénération d'ID)
+   PAGE    : connexion.php (F-01 Inscription / F-02 Connexion)
+   MODE    : BACK-END PHP — l'authentification et la session sont
+             gérées côté serveur dans connexion.php.
    ============================================================= */
 
 "use strict";
@@ -81,29 +75,15 @@ function verifierChamp(champ) {
   return message === "";
 }
 
-function installerValidationDynamique(formulaire, champs) {
+function installerValidationDynamique(champs) {
   champs.forEach(({ id }) => {
     const champ = $(`#${id}`);
+    if (!champ) return;
     champ.addEventListener("blur", () => verifierChamp(champ));
     champ.addEventListener("input", () => {
       if (champ.getAttribute("aria-invalid") === "true") verifierChamp(champ);
     });
   });
-}
-
-/* ---------- Comptes (simulation locale) ---------- */
-
-// TODO BACK-END PHP : remplacer par fetch("api/connexion.php") etc.
-function utilisateursEnregistres() {
-  try {
-    return JSON.parse(localStorage.getItem(CLE_UTILISATEURS) || "[]");
-  } catch {
-    return [];
-  }
-}
-
-function ecrireUtilisateurs(utilisateurs) {
-  localStorage.setItem(CLE_UTILISATEURS, JSON.stringify(utilisateurs));
 }
 
 /* ---------- Onglets ---------- */
@@ -116,7 +96,8 @@ function installerOnglets() {
       const actif = tab === onglet;
       tab.setAttribute("aria-selected", String(actif));
       tab.tabIndex = actif ? 0 : -1;
-      $(`#${tab.getAttribute("aria-controls")}`).hidden = !actif;
+      const panneau = $(`#${tab.getAttribute("aria-controls")}`);
+      if (panneau) panneau.hidden = !actif;
     });
     onglet.focus();
   };
@@ -160,14 +141,14 @@ function installerMotDePasseOublie() {
   const champ = $("#reset-identifiant");
   if (!dialogue || !form || !champ) return;
 
-  $("#lien-mdp-oublie").addEventListener("click", () => {
+  $("#lien-mdp-oublie")?.addEventListener("click", () => {
     form.reset();
     marquerErreurReset("");
     dialogue.showModal();
     champ.focus();
   });
 
-  $("[data-fermer-reset]").addEventListener("click", () => dialogue.close());
+  $("[data-fermer-reset]")?.addEventListener("click", () => dialogue.close());
 
   function marquerErreurReset(message) {
     const cible = $("#erreur-reset-identifiant");
@@ -191,8 +172,6 @@ function installerMotDePasseOublie() {
       return;
     }
 
-    // TODO BACK-END PHP : envoi token reset (POST api/reset-password.php,
-    // token à usage unique + expiration 30 min, e-mail via PHPMailer).
     marquerErreurReset("");
     dialogue.close();
     Toast.afficher(
@@ -203,135 +182,26 @@ function installerMotDePasseOublie() {
   });
 }
 
-/* ---------- Connexion ---------- */
+/* ---------- Connexion & Inscription (soumission native vers PHP) ---------- */
 
-function installerConnexion() {
-  const form = $("#form-connexion");
-  const email = $("#email-connexion");
-  const motDePasse = $("#mdp-connexion");
+function installerFormulairesPHP() {
+  const formConnexion = $("#form-connexion");
+  const formInscription = $("#form-inscription");
 
-  [email, motDePasse].forEach((champ) =>
-    champ.addEventListener("input", () => {
-      if (champ.getAttribute("aria-invalid") === "true") verifierChamp(champ);
-    })
-  );
-
-  form.addEventListener("submit", (evenement) => {
-    evenement.preventDefault();
-    // TODO BACK-END PHP : POST api/connexion.php, puis session_start()
-    // et redirection selon $_SESSION['role'].
-    const compte = utilisateursEnregistres().find(
-      (u) => u.email.toLowerCase() === email.value.trim().toLowerCase()
-    );
-
-    if (!compte || compte.motDePasse !== motDePasse.value) {
-      marquerErreur(motDePasse,
-        "E-mail ou mot de passe incorrect. Vérifiez vos identifiants, ou utilisez « Mot de passe oublié ? »."
-      );
-      motDePasse.focus();
-      secouer(motDePasse);
-      return;
-    }
-
-    const roleDemande = new URLSearchParams(location.search).get("role");
-    const roleCompte = compte.role || "client";
-    if (roleDemande && roleDemande !== roleCompte) {
-      marquerErreur(
-        email,
-        "Ce compte n'a pas les droits nécessaires pour cet espace. Utilisez un compte adapté."
-      );
-      email.focus();
-      return;
-    }
-
-    Session.connecter(compte);
-    Toast.afficher(`Bienvenue, ${compte.nomComplet} !`, "success");
-    const defaut =
-      roleCompte === "admin"
-        ? "admin.html"
-        : roleCompte === "livreur"
-        ? "livreur.html"
-        : "profil.html";
-    window.location.href = urlRetourSure(defaut);
-  });
-}
-
-/* ---------- Inscription ---------- */
-
-function installerInscription() {
-  const form = $("#form-inscription");
-  installerValidationDynamique(form, CHAMPS_INSCRIPTION);
-
-  $("#conditions").addEventListener("change", () => verifierChamp($("#conditions")));
-
-  form.addEventListener("submit", (evenement) => {
-    evenement.preventDefault();
-    // TODO BACK-END PHP : POST api/inscription.php avec password_hash()
-    // et contrôle d'unicité de l'e-mail en base.
-
-    let premierInvalide = null;
-    let donnees = {};
-
-    CHAMPS_INSCRIPTION.forEach(({ id }) => {
-      const champ = $(`#${id}`);
-      const valide = verifierChamp(champ);
-      if (!valide && !premierInvalide) premierInvalide = champ;
-      donnees[id] = champ.value.trim();
+  if (formConnexion) {
+    const email = $("#email-connexion");
+    const motDePasse = $("#mdp-connexion");
+    [email, motDePasse].forEach((champ) => {
+      champ?.addEventListener("input", () => {
+        if (champ.getAttribute("aria-invalid") === "true") verifierChamp(champ);
+      });
     });
-    if (!verifierChamp($("#conditions")) && !premierInvalide) {
-      premierInvalide = $("#conditions");
-    }
+  }
 
-    /* E-mail unique (exigence du cahier des charges) */
-    if (premierInvalide !== $("#email-inscription")) {
-      const emailPris = utilisateursEnregistres().some(
-        (u) => u.email.toLowerCase() === donnees["email-inscription"].toLowerCase()
-      );
-      if (emailPris) {
-        marquerErreur(
-          $("#email-inscription"),
-          "Cette adresse e-mail est déjà inscrite. Connectez-vous plutôt, ou utilisez une autre adresse."
-        );
-        premierInvalide = $("#email-inscription");
-      }
-    }
-
-    /* Correspondance des deux mots de passe */
-    if (
-      premierInvalide === null &&
-      donnees["mdp-inscription"] !== donnees["mdp2-inscription"]
-    ) {
-      marquerErreur(
-        $("#mdp2-inscription"),
-        "Les deux mots de passe ne correspondent pas. Vérifiez la confirmation."
-      );
-      premierInvalide = $("#mdp2-inscription");
-    }
-
-    if (premierInvalide) {
-      premierInvalide.focus();
-      if (premierInvalide.type !== "checkbox") secouer(premierInvalide);
-      return;
-    }
-
-    const utilisateurs = utilisateursEnregistres();
-    const compte = {
-      id: utilisateurs.reduce((max, u) => Math.max(max, u.id), 0) + 1,
-      role: "client",
-      nomComplet: donnees["nom-inscription"],
-      dateNaissance: donnees["naissance-inscription"],
-      email: donnees["email-inscription"],
-      localisation: donnees["localisation-inscription"],
-      contact: donnees["contact-inscription"],
-      motDePasse: donnees["mdp-inscription"],
-    };
-    utilisateurs.push(compte);
-    ecrireUtilisateurs(utilisateurs);
-    Session.connecter(compte);
-
-    Toast.afficher("Compte créé avec succès. Bienvenue !", "success");
-    window.location.href = urlRetourSure("profil.html");
-  });
+  if (formInscription) {
+    installerValidationDynamique(CHAMPS_INSCRIPTION);
+    $("#conditions")?.addEventListener("change", () => verifierChamp($("#conditions")));
+  }
 }
 
 /* ---------- Liens de bascule ---------- */
@@ -355,39 +225,10 @@ function installerBasculeCompte() {
 /* ---------- Initialisation ---------- */
 
 function initConnexion() {
-  // Comptes de démonstration (client / admin / livreur).
-  DonneesDemo.amorcer();
-
-  /* Arrivée depuis une page de rôle avec une session inadéquate :
-     on laisse le formulaire visible pour changer de compte.
-     TODO BACK-END PHP : la session serveur sera régénérée à la connexion. */
-  const demandeChangement =
-    new URLSearchParams(location.search).get("switch") === "1";
-
-  /* Un utilisateur déjà connecté ne voit pas le formulaire, sauf s'il
-     vient d'un espace réservé à un autre rôle. */
-  const session = Session.lire();
-  if (session && !demandeChangement) {
-    const role = session.role || "client";
-    window.location.replace(
-      role === "admin" ? "admin.html" : role === "livreur" ? "livreur.html" : "profil.html"
-    );
-    return;
-  }
-
-  if (demandeChangement) {
-    Toast.afficher(
-      "Connectez-vous avec un compte disposant du rôle requis pour cet espace.",
-      "info",
-      5200
-    );
-  }
-
-  initUI();
+  if (typeof initUI === "function") initUI();
   installerOnglets();
   installerTogglesMotDePasse();
-  installerConnexion();
-  installerInscription();
+  installerFormulairesPHP();
   installerMotDePasseOublie();
   installerBasculeCompte();
 }
