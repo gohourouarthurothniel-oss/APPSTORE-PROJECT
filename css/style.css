@@ -3430,3 +3430,275 @@ dialog.modal,
 .nav a {
   min-width: 44px;
 }
+
+/* =============================================================
+   HERO ÉDITORIAL — titre centré + éventail de produits
+   (référence : galerie inclinée, fond clair, pastilles discrètes)
+   ============================================================= */
+.hero--showcase {
+  background: #fff;
+  border-bottom: 1px solid var(--clr-line);
+  padding-block: clamp(2.5rem, 5vw, 4.25rem) 0;
+  overflow: hidden;
+}
+.hero--showcase .hero__inner {
+  text-align: center;
+}
+.hero--showcase .hero__eyebrow {
+  margin-bottom: var(--sp-3);
+}
+.hero--showcase .hero__title {
+  max-width: 18ch;
+  margin-inline: auto;
+  font-size: clamp(2.5rem, 6.4vw, 4.9rem);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+.hero--showcase .hero__text {
+  max-width: 58ch;
+  margin: 1.1rem auto 0;
+  font-size: clamp(0.98rem, 1.3vw, 1.08rem);
+}
+.hero--showcase .hero__cta {
+  justify-content: center;
+  margin-top: 1.7rem;
+  gap: var(--sp-3);
+}
+.hero--showcase .hero__btn {
+  padding-inline: 1.5rem;
+  background: var(--clr-ink);
+  border-color: var(--clr-ink);
+  border-radius: 999px;
+}
+.hero--showcase .hero__btn:hover {
+  background: var(--clr-primary);
+  border-color: var(--clr-primary);
+}
+.hero--showcase .hero__btn-ghost {
+  padding-inline: 1.35rem;
+  background: #fff;
+  border: 1px solid var(--clr-line);
+  border-radius: 999px;
+  color: var(--clr-ink);
+}
+.hero--showcase .hero__btn-ghost:hover {
+  background: var(--clr-canvas);
+}
+
+/* Éventail */
+.hero__showcase {
+  position: relative;
+  margin-top: clamp(2rem, 4.5vw, 3.4rem);
+  padding-bottom: clamp(2.4rem, 5vw, 3.75rem);
+}
+.hero__fan {
+  position: relative;
+  height: clamp(160px, 25vw, 280px);
+  max-width: 980px;
+  margin: 0 auto;
+}
+.hero-card {
+  position: absolute;
+  left: var(--pos);
+  bottom: 0;
+  z-index: var(--z);
+  width: clamp(96px, 25vw, 180px);
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid rgba(11, 27, 51, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(11, 27, 51, 0.13);
+  transform: translateX(-50%) translateY(var(--y)) rotate(var(--rot))
+    scale(var(--scale));
+  transform-origin: bottom center;
+  transition: transform 0.25s var(--ease-out), box-shadow 0.25s ease;
+}
+.hero-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hero-card:hover {
+  transform: translateX(-50%) translateY(calc(var(--y) - 10px))
+    rotate(var(--rot)) scale(calc(var(--scale) + 0.03));
+  box-shadow: 0 20px 42px rgba(11, 27, 51, 0.18);
+}
+.hero-card--1 {
+  --pos: 13%;
+  --rot: -13deg;
+  --y: 20px;
+  --scale: 0.9;
+  --z: 1;
+}
+.hero-card--2 {
+  --pos: 31%;
+  --rot: -6deg;
+  --y: 6px;
+  --scale: 1;
+  --z: 2;
+}
+.hero-card--3 {
+  --pos: 50%;
+  --rot: 0deg;
+  --y: 0px;
+  --scale: 1.06;
+  --z: 3;
+}
+.hero-card--4 {
+  --pos: 69%;
+  --rot: 6deg;
+  --y: 6px;
+  --scale: 1;
+  --z: 2;
+}
+.hero-card--5 {
+  --pos: 87%;
+  --rot: 13deg;
+  --y: 20px;
+  --scale: 0.9;
+  --z: 1;
+}
+
+/* Pastilles de catégories */
+.hero__tag {
+  position: absolute;
+  z-index: 5;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transform: rotate(-3deg);
+  box-shadow: 0 4px 12px rgba(11, 27, 51, 0.08);
+}
+.hero__tag--audio {
+  left: 10%;
+  top: 8%;
+  background: #e8f0fe;
+  color: var(--clr-primary);
+}
+.hero__tag--gaming {
+  right: 8%;
+  top: 2%;
+  background: #e6f4ea;
+  color: var(--clr-success);
+  transform: rotate(4deg);
+}
+.hero__tag--info {
+  left: 4%;
+  bottom: 16%;
+  background: #fdf3df;
+  color: var(--clr-warning);
+  transform: rotate(3deg);
+}
+
+@media (max-width: 640px) {
+  .hero-card--1,
+  .hero-card--5 {
+    display: none;
+  }
+  .hero-card--2 {
+    --pos: 24%;
+    --rot: -7deg;
+    --scale: 0.96;
+  }
+  .hero-card--4 {
+    --pos: 76%;
+    --rot: 7deg;
+    --scale: 0.96;
+  }
+  .hero-card--3 {
+    --scale: 1.04;
+  }
+  .hero__fan {
+    height: 170px;
+  }
+  .hero__tag--info {
+    display: none;
+  }
+  .hero__tag {
+    font-size: 0.68rem;
+    padding: 4px 9px;
+  }
+}
+
+/* Ajustements du hero éditorial */
+.hero--showcase .hero__text {
+  text-wrap: balance;
+}
+.hero--showcase .hero__btn-ghost {
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding-inline: var(--sp-2);
+}
+.hero--showcase .hero__btn-ghost:hover {
+  background: transparent;
+  color: var(--clr-primary);
+}
+.hero__tag--audio {
+  left: 22%;
+  top: 0;
+}
+.hero__tag--info {
+  left: auto;
+  right: 24%;
+  top: 2%;
+  bottom: auto;
+  background: #eef2f8;
+  color: var(--clr-ink-soft);
+}
+.hero__tag--gaming {
+  right: 5%;
+  top: 16%;
+}
+@media (max-width: 640px) {
+  .hero__tag--audio {
+    left: 12%;
+    top: 0;
+  }
+  .hero__tag--gaming {
+    right: 6%;
+    top: 8%;
+  }
+}
+
+/* Ajustement de l e ventail sur tablettes et petits ecrans */
+.hero__fan {
+  height: clamp(160px, 30vw, 300px);
+}
+@media (max-width: 767px) {
+  .hero-card--1,
+  .hero-card--5 {
+    display: none;
+  }
+  .hero-card--2 {
+    --pos: 24%;
+    --rot: -7deg;
+    --scale: 0.96;
+  }
+  .hero-card--4 {
+    --pos: 76%;
+    --rot: 7deg;
+    --scale: 0.96;
+  }
+  .hero-card--3 {
+    --scale: 1.04;
+  }
+  .hero__fan {
+    height: 170px;
+  }
+  .hero__tag--info {
+    display: none;
+  }
+  .hero__tag {
+    font-size: 0.68rem;
+    padding: 4px 9px;
+  }
+}
+
+.hero__showcase {
+  padding-bottom: clamp(3.5rem, 7vw, 6rem);
+}

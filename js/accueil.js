@@ -12,8 +12,8 @@
 
 "use strict";
 
-/* Produits mis en avant : 1 vedette */
-const HERO_VEDETTE_ID = 1;
+/* Produits mis en avant dans le hero (fan de 5 cartes) */
+const HERO_FAN_IDS = [6, 4, 1, 7, 3];
 const VEDETTES_IDS = [1, 7, 13, 10];
 
 const ICONES_UNIVERS = {
@@ -23,18 +23,25 @@ const ICONES_UNIVERS = {
   accessoires: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>`,
 };
 
-/* ---------- Héro ---------- */
+/* ---------- Héro : éventail de produits ---------- */
 
-function peindreHeroVedette(produit) {
-  const figure = $("#hero-produit");
-  if (!figure || !produit) return;
-  figure.innerHTML = `
-    ${imageProduitHTML(produit, "icone-produit--hero")}
-    <figcaption>
-      <strong>${echapperHTML(produit.nom)}</strong>
-      <span class="num">${formatFCFA(produit.prix)}</span>
-    </figcaption>`;
-  installerSecoursImages(figure);
+function peindreHeroFan() {
+  const fan = $("#hero-fan");
+  if (!fan) return;
+
+  const produits = HERO_FAN_IDS.map(trouverProduit).filter(Boolean);
+  fan.innerHTML = produits
+    .map(
+      (produit, index) => `
+      <a class="hero-card hero-card--${index + 1}" href="${urlFiche(
+        produit
+      )}" aria-label="Voir ${echapperHTML(produit.nom)}">
+        ${imageProduitHTML(produit, "icone-produit--hero")}
+      </a>`
+    )
+    .join("");
+
+  installerSecoursImages(fan);
 }
 
 /* ---------- Univers (lien vers catalogue.html?cat=…) ---------- */
@@ -265,7 +272,7 @@ function adapterCtaInscription() {
 function initAccueil() {
   initUI();
 
-  peindreHeroVedette(trouverProduit(HERO_VEDETTE_ID));
+  peindreHeroFan();
   peindreUnivers();
   peindreVedettes();
   installerPromoVideo();
