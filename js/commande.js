@@ -1,14 +1,10 @@
 /* =============================================================
-   PROJECT : APPSTORE — Boutique en ligne (Front-end only)
+   PROJECT : APPSTORE — Boutique en ligne
    FILE    : js/commande.js
-   PAGE    : commande.html   (Validation de commande, F-06 / F-07)
-   RÔLE    : - formulaire d'adresse de livraison avec validation
-             - récapitulatif de la commande (prix figés à l'achat)
-             - création de la commande au statut « En attente »
-             POINT D'INTÉGRATION BACK-END : la fonction
-             enregistrerCommande() est le seul endroit à modifier
-             (remplacer la simulation localStorage par un POST
-             vers api/commandes.php de vos coéquipiers).
+   PAGE    : commande.php   (Validation de commande, F-06 / F-07)
+   RÔLE    : - validation du formulaire de livraison
+             - récapitulatif basé sur window.PRODUITS_BDD via Panier
+             - envoi vers api/passer_commande.php
    ============================================================= */
 
 "use strict";
@@ -20,16 +16,24 @@ const CHAMPS = [
   { id: "adresse", erreurId: "erreur-adresse" },
 ];
 
-/* ---------- Validation des champs ---------- */
+function definirEtapeStepper(indexActif) {
+  $$("#etapes li").forEach((li, index) => {
+    if (index === indexActif) {
+      li.setAttribute("aria-current", "step");
+    } else {
+      li.removeAttribute("aria-current");
+    }
+  });
+}
 
 function messageErreur(champ) {
   const valeur = champ.value.trim();
 
   if (valeur === "") {
-    return `Le champ « ${
-      $("label", champ.closest(".field"))?.textContent.toLowerCase() ??
-      champ.id
-    } » est obligatoire. Merci de le remplir pour continuer.`;
+    const labelTexte =
+      $("label", champ.closest(".field"))?.textContent.trim().toLowerCase() ??
+      champ.id;
+    return `Le champ « ${labelTexte} » est obligatoire. Merci de le remplir pour continuer.`;
   }
 
   if (champ.id === "contact") {
@@ -44,20 +48,23 @@ function messageErreur(champ) {
 
 function marquerErreur(champ, message) {
   const champDiv = champ.closest(".field");
-  const texteErreur = $(`#${champDiv.querySelector(".error-msg").id}`);
+  const texteErreur = champDiv?.querySelector(".error-msg");
   const valide = message === "";
 
   champ.setAttribute("aria-invalid", valide ? "false" : "true");
-  champDiv.querySelector(".error-msg").textContent = message;
-  champDiv.querySelector(".error-msg").dataset.show = String(!valide);
+  if (texteErreur) {
+    texteErreur.textContent = message;
+    texteErreur.dataset.show = String(!valide);
+  }
 }
 
-/* Validation au blur (la première fois), puis en temps réel */
 function installerValidation() {
   const form = $("#form-commande");
+  if (!form) return;
 
   CHAMPS.forEach(({ id }) => {
     const champ = $(`#${id}`);
+    if (!champ) return;
     champ.addEventListener("blur", () => marquerErreur(champ, messageErreur(champ)));
     champ.addEventListener("input", () => {
       if (champ.getAttribute("aria-invalid") === "true") {
@@ -75,8 +82,9 @@ function installerValidation() {
 function validerFormulaire() {
   let premierInvalide = null;
 
-  CHAMPS.forEach(({ id, erreurId }) => {
+  CHAMPS.forEach(({ id }) => {
     const champ = $(`#${id}`);
+    if (!champ) return;
     const message = messageErreur(champ);
     marquerErreur(champ, message);
     if (message && !premierInvalide) premierInvalide = champ;
@@ -84,78 +92,65 @@ function validerFormulaire() {
 
   if (premierInvalide) {
     premierInvalide.focus();
-    secouer(premierInvalide);
+    if (typeof secouer === "function") secouer(premierInvalide);
     return false;
   }
 
   return true;
 }
 
-/* ---------- Récapitulatif ---------- */
-
 function peindreRecap() {
-  const lignes = Panier.lignes();
+  const vueConfirmation = $("#vue-confirmation");
+  if (vueConfirmation && !vueConfirmation.hidden) {
+    return;
+  }
 
-  $("#vue-commande").hidden = lignes.length === 0;
-  $("#commande-vide").hidden = lignes.length > 0;
+  const lignes = typeof Panier !== "undefined" && typeof Panier.lignes === "function"
+    ? Panier.lignes()
+    : [];
+  const vueCommande = $("#vue-commande");
+  const commandeVide = $("#commande-vide");
+  const recap = $("#recap-commande");
 
-  $("#recap-commande").innerHTML = `
+  const estVide = lignes.length === 0;
+  definirEtapeStepper(estVide ? 0 : 1);
+
+  if (vueCommande) vueCommande.hidden = estVide;
+  if (commandeVide) commandeVide.hidden = !estVide;
+  if (!recap) return;
+
+  const sousTotal = typeof Panier !== "undefined" && typeof Panier.sousTotal === "function"
+    ? Panier.sousTotal()
+    : lignes.reduce((acc, { produit, qte }) => acc + Number(produit?.prix ?? 0) * Number(qte ?? 1), 0);
+
+  recap.innerHTML = `
     <h2 style="font-family:var(--font-display);font-size:1.1rem;">Votre commande</h2>
     <ul class="recap__lines">
       ${lignes
-        .map(
-          ({ produit, qte }) => `
+      .map(
+        ({ produit, qte }) => `
         <li class="recap__line">
-          <span>${qte} × ${echapperHTML(produit.nom)}</span>
-          <span class="num">${formatFCFA(produit.prix * qte)}</span>
+          <span>${Number(qte)} × ${echapperHTML(produit.nom)}</span>
+          <span class="num">${formatFCFA(Number(produit.prix ?? 0) * Number(qte))}</span>
         </li>`
-        )
-        .join("")}
+      )
+      .join("")}
     </ul>
     <div class="summary-row summary-row--total">
       <span>Total</span>
-      <span class="num">${formatFCFA(Panier.sousTotal())}</span>
+      <span class="num">${formatFCFA(sousTotal)}</span>
     </div>
     <p style="font-size:.8rem;color:var(--clr-muted);">
-      Les prix sont figés au moment de la commande (PRIX_UNITAIRE_ACHAT).
+      Les prix sont figés et le total est recalculé côté serveur lors de l'enregistrement.
     </p>`;
 }
 
-/* ---------- Création de la commande (F-07) ---------- */
-
-function genererReference() {
-  const annee = new Date().getFullYear();
-  const numero = Math.floor(1000 + Math.random() * 9000);
-  return `AS-${annee}-${numero}`;
-}
-
-/**
- * SIMULATION — le front-end enregistre la commande localement.
- * INTEGRATION BACK-END : remplacer ce corps par :
- *   fetch("api/commandes.php", {
- *     method: "POST",
- *     headers: { "Content-Type": "application/json" },
- *     body: JSON.stringify(commande)
- *   });
- * Le Back-end doit recalculer le total côté serveur (jamais lui confier
- * celui du navigateur) et créer COMMANDE + LIGNE_COMMANDE en une
- * seule transaction, au statut « en_attente ».
- */
-function enregistrerCommande(commande) {
-  try {
-    const commandes = JSON.parse(
-      localStorage.getItem(CLE_COMMANDES) || "[]"
-    );
-    commandes.push(commande);
-    localStorage.setItem(CLE_COMMANDES, JSON.stringify(commandes));
-  } catch {
-    /* Stockage indisponible : la simulation continue sans historique */
-  }
-}
-
 async function validerEtEnvoyer() {
-  /* Garde-fou : impossible de valider un panier vide */
-  if (Panier.nombreArticles() === 0) {
+  const nbArticles = typeof Panier !== "undefined" && typeof Panier.nombreArticles === "function"
+    ? Panier.nombreArticles()
+    : 0;
+
+  if (nbArticles === 0) {
     peindreRecap();
     return;
   }
@@ -163,93 +158,126 @@ async function validerEtEnvoyer() {
   if (!validerFormulaire()) return;
 
   const bouton = $("#btn-confirmer");
-  bouton.disabled = true;
-  bouton.textContent = "Enregistrement en cours…";
-
   const lignes = Panier.lignes();
-  const commande = {
-    reference: genererReference(),
-    date: new Date().toISOString(),
-    statut: "en_attente",
-    client: {
-      nomComplet: $("#nom").value.trim(),
-      contact: $("#contact").value.trim(),
-      ville: $("#ville").value.trim(),
-      adresseLivraison: $("#adresse").value.trim(),
-    },
-    /* Les prix sont figés à l'achat (PRIX_UNITAIRE_ACHAT) */
-    lignesCommande: lignes.map(({ produit, qte }) => ({
-      idProduit: produit.id,
-      nomProduit: produit.nom,
-      quantite: qte,
-      prixUnitaireAchat: produit.prix,
-      prixTotalLigne: produit.prix * qte,
+  const payload = {
+    nom: $("#nom").value.trim(),
+    contact: $("#contact").value.trim(),
+    ville: $("#ville").value.trim(),
+    adresse: $("#adresse").value.trim(),
+    panier: lignes.map(({ produit, qte }) => ({
+      id_produit: Number(produit.id),
+      quantite: Number(qte),
     })),
-    prixTotal: Panier.sousTotal(),
   };
 
-  /* Petit délai pour simuler la requête réseau */
-  await new Promise((resoudre) => setTimeout(resoudre, 500));
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = "Enregistrement en cours…";
+  }
 
-  enregistrerCommande(commande);
-  Panier.vider();
+  try {
+    const reponse = await fetch("api/passer_commande.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
 
-  bouton.disabled = false;
-  bouton.textContent = "Confirmer la commande";
+    const data = await reponse.json();
 
-  peindreConfirmation(commande);
+    if (!reponse.ok || !data.ok) {
+      if (reponse.status === 401 && data.redirect) {
+        Toast.afficher(data.message || "Connexion requise.", "warning");
+        window.location.href = data.redirect;
+        return;
+      }
+      throw new Error(data.message || "Impossible d'enregistrer la commande.");
+    }
+
+    Panier.vider();
+
+    const cmd = data.commande || {};
+    const idCmd = Number(cmd.id_commande ?? 0);
+    const confirmation = {
+      idCommande: idCmd,
+      reference: idCmd > 0 ? `CMD-${String(idCmd).padStart(5, "0")}` : "CMD-CONFIRMEE",
+      statut: String(cmd.statut ?? "en attente"),
+      prixTotal: Number(
+        cmd.prix_total ??
+        lignes.reduce((acc, { produit, qte }) => acc + Number(produit.prix ?? 0) * Number(qte), 0)
+      ),
+      client: {
+        nomComplet: payload.nom,
+        contact: payload.contact,
+        ville: payload.ville,
+        adresseLivraison: payload.adresse,
+      },
+      lignesCommande: lignes.map(({ produit, qte }) => ({
+        nomProduit: produit.nom,
+        quantite: Number(qte),
+        prixTotalLigne: Number(produit.prix ?? 0) * Number(qte),
+      })),
+    };
+
+    peindreConfirmation(confirmation);
+  } catch (err) {
+    Toast.afficher(err.message || "Erreur réseau lors de la commande.", "error");
+  } finally {
+    if (bouton) {
+      bouton.disabled = false;
+      bouton.textContent = "Confirmer la commande";
+    }
+  }
 }
 
-/* ---------- Vue de confirmation ---------- */
-
 function peindreConfirmation(commande) {
-  $("#vue-commande").hidden = true;
-  $("#commande-vide").hidden = true;
-  $("#vue-confirmation").hidden = false;
+  const vueCommande = $("#vue-commande");
+  const commandeVide = $("#commande-vide");
+  const vueConfirmation = $("#vue-confirmation");
 
-  /* Étape 3 active dans le fil d'étapes */
-  $$("#etapes li").forEach((li, index) => {
-    if (index === 2) li.setAttribute("aria-current", "step");
-    else li.removeAttribute("aria-current");
-  });
+  if (vueCommande) vueCommande.hidden = true;
+  if (commandeVide) commandeVide.hidden = true;
+  if (!vueConfirmation) return;
 
-  $("#vue-confirmation").innerHTML = `
+  vueConfirmation.hidden = false;
+  definirEtapeStepper(2);
+
+  const labelStatut = typeof libelleStatut === "function"
+    ? libelleStatut(commande.statut)
+    : commande.statut;
+
+  vueConfirmation.innerHTML = `
     <div class="confirm-hero">
       <div class="confirm-hero__icon">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
       </div>
       <h1>Commande confirmée !</h1>
       <p>
-        Merci <strong>${echapperHTML(
-          commande.client.nomComplet
-        )}</strong>, votre commande a bien été enregistrée.
-        Un livreur vous contactera au <strong>${echapperHTML(
-          commande.client.contact
-        )}</strong> avant la livraison.
+        Merci <strong>${echapperHTML(commande.client.nomComplet)}</strong>, votre commande a bien été enregistrée.
+        Un livreur vous contactera au <strong>${echapperHTML(commande.client.contact)}</strong> avant la livraison.
       </p>
       <p class="order-ref num">${echapperHTML(commande.reference)}</p>
       <span class="pdp__badge" style="background:#e8f1fd;color:var(--clr-info);">
-        Statut : ${libelleStatut(commande.statut)}
+        Statut : ${echapperHTML(labelStatut)}
       </span>
 
       <div class="cart-summary" style="position:static;width:100%;text-align:left;">
         <h2 style="font-family:var(--font-display);font-size:1.05rem;">Récapitulatif</h2>
         <ul class="recap__lines">
           ${commande.lignesCommande
-            .map(
-              (ligne) => `
+      .map(
+        (ligne) => `
             <li class="recap__line">
               <span>${ligne.quantite} × ${echapperHTML(ligne.nomProduit)}</span>
               <span class="num">${formatFCFA(ligne.prixTotalLigne)}</span>
             </li>`
-            )
-            .join("")}
+      )
+      .join("")}
         </ul>
         <div class="summary-row">
           <span>Livraison à</span>
           <span style="text-align:right;">${echapperHTML(
-            commande.client.adresseLivraison
-          )}, ${echapperHTML(commande.client.ville)}</span>
+        commande.client.adresseLivraison
+      )}, ${echapperHTML(commande.client.ville)}</span>
         </div>
         <div class="summary-row summary-row--total">
           <span>Total à payer à la livraison</span>
@@ -258,26 +286,21 @@ function peindreConfirmation(commande) {
       </div>
 
       <div class="form-actions" style="justify-content:center;margin-top:var(--sp-3);">
-        <a class="btn btn--primary" href="index.html">Continuer mes achats</a>
+        <a class="btn btn--primary" href="commandes.php">Voir mes commandes</a>
+        <a class="btn btn--ghost" href="catalogue.php">Continuer mes achats</a>
       </div>
     </div>`;
 
   window.scrollTo({ top: 0, behavior: "smooth" });
-  Toast.afficher(
-    `Commande ${commande.reference} enregistrée avec succès.`,
-    "success"
-  );
+  Toast.afficher(`Commande ${commande.reference} enregistrée avec succès.`, "success");
 }
 
-/* ---------- Initialisation ---------- */
-
 function initCommande() {
-  initUI();
+  if (typeof initUI === "function") initUI();
   installerValidation();
 
-  /* Si le panier change (vide), on réévalue la vue */
   document.addEventListener("panier:maj", () => {
-    if ($("#vue-confirmation").hidden) peindreRecap();
+    peindreRecap();
   });
 
   peindreRecap();

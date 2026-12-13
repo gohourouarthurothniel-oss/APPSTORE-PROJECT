@@ -1,188 +1,206 @@
 /* =============================================================
-   PROJECT : APPSTORE — Boutique en ligne (Front-end only)
+   PROJECT : APPSTORE — Boutique en ligne
    FILE    : js/produit.js
-   PAGE    : produit.html?id=…   (Fiche produit, exigence F-04)
-   RÔLE    : affiche le détail du produit, l'état du stock
-             (« Disponible » / « Rupture de stock »), le sélecteur
-             de quantité, l'ajout au panier et la mise en favori.
+   PAGE    : produit.php   (Fiche produit synchronisée MySQL)
    ============================================================= */
 
 "use strict";
 
-let quantiteChoisie = 1;
-let produitCourant = null;
+const qsProduit = (sel, root = document) => root.querySelector(sel);
 
-/* ---------- Rendu de la fiche ---------- */
+function formaterPrixProduit(montant) {
+  const val = Number(montant ?? 0);
+  if (typeof formatFCFA === "function") return formatFCFA(val);
+  if (typeof formaterPrix === "function") return formaterPrix(val);
+  return `${val.toLocaleString("fr-FR")} F CFA`;
+}
 
-function peindreFiche(produit) {
-  produitCourant = produit;
-  const rupture = estEnRupture(produit);
-  const favori = Favoris.estFavori(produit.id);
-  quantiteChoisie = 1;
+function echapperProduit(str) {
+  if (typeof echapperHTML === "function") return echapperHTML(str);
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
 
-  $("#fil-categorie").textContent = libelleCategorie(produit.categorie);
-  $("#titre-produit").textContent = produit.nom;
-  document.title = `${produit.nom} — APPSTORE`;
+function rendreProduitIntrouvable() {
+  const fiche = qsProduit("#fiche-produit");
+  const similaires = qsProduit("#similaires");
+  if (similaires) similaires.hidden = true;
+  if (!fiche) return;
 
-  const fiche = $("#fiche-produit");
   fiche.innerHTML = `
-    <div class="pdp__media" style="--thumb-bg:${couleurCategorie(
-      produit.categorie
-    )}">
-      ${imageProduitHTML(produit, "icone-produit--pdp")}
-    </div>
-
-    <div class="pdp__info">
-      <span class="product-card__cat">${echapperHTML(
-        libelleCategorie(produit.categorie)
-      )}</span>
-      <h2 class="pdp__title">${echapperHTML(produit.nom)}</h2>
-
-      <p class="pdp__badge ${rupture ? "pdp__badge--out" : ""}">
-        ${rupture ? "Rupture de stock" : "Disponible"}
+    <div class="empty-state" style="background:var(--clr-surface);border-radius:var(--radius-lg);padding:var(--sp-8);text-align:center;">
+      <h2>Produit introuvable</h2>
+      <p style="color:var(--clr-muted);margin:var(--sp-3) 0 var(--sp-5);">
+        Ce produit n'existe pas ou a été retiré du catalogue. Revenez au catalogue pour découvrir nos produits disponibles.
       </p>
-
-      <p class="pdp__price num">${formatFCFA(produit.prix)}</p>
-      <p style="color:var(--clr-muted);font-size:.85rem;margin-top:-8px;">
-        Prix unitaire · Paiement à la livraison
-      </p>
-
-      <p class="pdp__desc">${echapperHTML(produit.description)}</p>
-
-      <dl class="pdp__specs">
-        <div><dt>Stock disponible</dt><dd class="num">${
-          rupture ? "0 unité" : `${produit.stock} unité(s)`
-        }</dd></div>
-        <div><dt>Paiement</dt><dd>À la livraison</dd></div>
-        <div><dt>Livraison</dt><dd>24 – 48 h</dd></div>
-      </dl>
-
-      ${
-        rupture
-          ? `
-      <div style="display:grid;gap:var(--sp-2);">
-        <button class="btn btn--primary btn--block" type="button" disabled>
-          Produit en rupture de stock
-        </button>
-        <p style="color:var(--clr-muted);font-size:.85rem;">
-          Ce produit sera bientôt réapprovisionné. Découvrez la catégorie
-          <a href="catalogue.html?cat=${encodeURIComponent(
-            produit.categorie
-          )}" style="color:var(--clr-primary);font-weight:600;">${echapperHTML(
-              libelleCategorie(produit.categorie)
-            )}</a> en attendant.
-        </p>
-      </div>`
-          : `
-      <div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center;">
-        <div class="qty" role="group" aria-label="Choisir la quantité">
-          <button class="qty__btn" type="button" data-qte="-1" aria-label="Diminuer la quantité">−</button>
-          <output class="qty__val num" id="affichage-qte" aria-live="polite">1</output>
-          <button class="qty__btn" type="button" data-qte="1" aria-label="Augmenter la quantité">+</button>
-        </div>
-        <span class="qty-suffix">sur ${produit.stock} disponible(s)</span>
-      </div>
-      <button class="btn btn--primary btn--block" type="button" data-ajout-fiche>
-        Ajouter au panier · <span class="num" id="prix-ligne">${formatFCFA(
-          produit.prix
-        )}</span>
-      </button>`
-      }
-
-      <button class="btn btn--outline btn--block fav-fiche" type="button"
-        data-basculer-favori="${produit.id}" aria-pressed="${favori}">
-        ${SVG_COEUR}
-        <span data-libelle-favori>${
-          favori ? "Retirer des favoris" : "Ajouter aux favoris"
-        }</span>
-      </button>
-    </div>`;
-
-  installerSecoursImages(fiche);
-  majEtatFavori(produit.id, favori);
-  installerStepper();
-}
-
-/* ---------- Sélecteur de quantité ---------- */
-
-function installerStepper() {
-  const stepper = $(".qty", $("#fiche-produit"));
-  if (!stepper) return;
-
-  stepper.addEventListener("click", (evenement) => {
-    const bouton = evenement.target.closest("[data-qte]");
-    if (!bouton) return;
-
-    const delta = Number(bouton.dataset.qte);
-    quantiteChoisie = Math.min(
-      Math.max(1, quantiteChoisie + delta),
-      produitCourant.stock
-    );
-
-    $("#affichage-qte").textContent = quantiteChoisie;
-    $("#prix-ligne").textContent = formatFCFA(
-      produitCourant.prix * quantiteChoisie
-    );
-  });
-}
-
-/* ---------- Ajout au panier depuis la fiche ---------- */
-
-function installerAjout() {
-  $("#fiche-produit").addEventListener("click", (evenement) => {
-    const bouton = evenement.target.closest("[data-ajout-fiche]");
-    if (!bouton || !produitCourant) return;
-    Panier.ajouter(produitCourant.id, quantiteChoisie);
-  });
-}
-
-/* ---------- Produits similaires ---------- */
-
-function peindreSimilaires(produit) {
-  const similaires = listeProduits().filter(
-    (p) => p.categorie === produit.categorie && p.id !== produit.id
-  ).slice(0, 4);
-
-  if (similaires.length === 0) return;
-
-  const section = $("#similaires");
-  const grille = $("#grille-similaires");
-  grille.innerHTML = similaires.map((p) => carteProduitHTML(p)).join("");
-  installerSecoursImages(grille);
-  section.hidden = false;
-}
-
-/* ---------- Produit introuvable ---------- */
-
-function peindreErreur() {
-  document.title = "Produit introuvable — APPSTORE";
-  const titre = $("#titre-produit");
-  if (titre) titre.textContent = "Produit introuvable";
-  $("#fiche-produit").innerHTML = `
-    <div class="empty" style="grid-column:1/-1;">
-      <strong>Produit introuvable</strong>
-      <p>Ce produit n'existe pas ou a été retiré du catalogue.
-      Revenez au catalogue pour découvrir nos produits disponibles.</p>
-      <a class="btn btn--primary" href="catalogue.html" style="margin-top:var(--sp-3);">Retour au catalogue</a>
+      <a class="btn btn--primary" href="catalogue.php">Retour au catalogue</a>
     </div>`;
 }
 
-/* ---------- Initialisation ---------- */
-
-function initProduit() {
-  initUI();
-
-  const params = new URLSearchParams(location.search);
-  const produit = trouverProduit(params.get("id"));
-
-  if (produit) {
-    peindreFiche(produit);
-    peindreSimilaires(produit);
-  } else {
-    peindreErreur();
+function rendreFicheProduit(p) {
+  const fiche = qsProduit("#fiche-produit");
+  if (!fiche || !p) {
+    rendreProduitIntrouvable();
+    return;
   }
 
-  installerAjout();
+  const id = Number(p.id ?? p.id_produit ?? 0);
+  const nom = String(p.nom ?? p.nom_produit ?? "Produit");
+  const categorie = String(p.categorie ?? "Général");
+  const description = String(p.description ?? "Description détaillée disponible en boutique.");
+  const prix = Number(p.prix ?? p.prixUnitaire ?? p.prix_unitaire ?? 0);
+  const stock = Number(p.stock ?? p.quantiteStock ?? p.quantite_stock ?? 0);
+  const image = String(p.image ?? p.imageUrl ?? p.image_url ?? "");
+  const indisponible = stock <= 0 || Number(p.actif ?? 1) === 0;
+
+  const titreH1 = qsProduit("#titre-produit");
+  const filCat = qsProduit("#fil-categorie");
+  if (titreH1) titreH1.textContent = nom;
+  if (filCat) filCat.textContent = categorie;
+  document.title = `${nom} — APPSTORE`;
+
+  const visuelHtml = image
+    ? `<img src="${echapperProduit(image)}" alt="${echapperProduit(nom)}" style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius-md);">`
+    : `<div class="pdp__placeholder" aria-hidden="true">${echapperProduit(nom.slice(0, 2).toUpperCase())}</div>`;
+
+  const badgeStockHtml = indisponible
+    ? `<span class="badge-stock badge-stock--rupture">Rupture de stock</span>`
+    : stock <= 5
+      ? `<span class="badge-stock badge-stock--faible">Plus que ${stock} en stock</span>`
+      : `<span class="badge-stock badge-stock--dispo">En stock (${stock} disponibles)</span>`;
+
+  fiche.innerHTML = `
+    <div class="pdp__media">
+      ${visuelHtml}
+    </div>
+    <div class="pdp__body">
+      <div class="pdp__meta">
+        <span class="tag">${echapperProduit(categorie)}</span>
+        ${badgeStockHtml}
+      </div>
+      <h2 class="pdp__title">${echapperProduit(nom)}</h2>
+      <p class="pdp__price num">${formaterPrixProduit(prix)}</p>
+      <p class="pdp__desc">${echapperProduit(description)}</p>
+
+      <div class="pdp__actions" style="display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-5);">
+        <label class="visually-hidden" for="qte-produit">Quantité</label>
+        <input id="qte-produit" type="number" min="1" max="${Math.max(1, stock)}" value="1"
+               ${indisponible ? "disabled" : ""}
+               style="width:84px;padding:10px 12px;border:1px solid var(--clr-border);border-radius:var(--radius-md);">
+        <button class="btn btn--primary" type="button" id="btn-ajouter-pdp"
+                data-ajouter-panier="${id}" ${indisponible ? "disabled" : ""}>
+          ${indisponible ? "Indisponible" : "Ajouter au panier"}
+        </button>
+        <a class="btn btn--ghost" href="catalogue.php">Retour au catalogue</a>
+      </div>
+    </div>`;
+
+  const btnAjouter = qsProduit("#btn-ajouter-pdp");
+  const inputQte = qsProduit("#qte-produit");
+
+  btnAjouter?.addEventListener("click", () => {
+    const qte = Math.max(1, Math.min(stock || 1, Number(inputQte?.value || 1)));
+    if (typeof ajouterAuPanier === "function") {
+      ajouterAuPanier(id, qte);
+    } else if (typeof Panier !== "undefined" && typeof Panier.ajouter === "function") {
+      Panier.ajouter({
+        id,
+        nom,
+        prix,
+        image,
+        quantite: qte,
+      });
+      if (typeof Toast !== "undefined" && Toast.afficher) {
+        Toast.afficher(`${nom} ajouté au panier.`, "success");
+      }
+    }
+  });
 }
 
-document.addEventListener("DOMContentLoaded", initProduit);
+function rendreSimilairesProduit(liste) {
+  const section = qsProduit("#similaires");
+  const grille = qsProduit("#grille-similaires");
+  if (!section || !grille) return;
+
+  const items = Array.isArray(liste) ? liste : [];
+  if (items.length === 0) {
+    section.hidden = true;
+    return;
+  }
+
+  section.hidden = false;
+  grille.innerHTML = items
+    .map((item) => {
+      const id = Number(item.id ?? item.id_produit ?? 0);
+      const nom = String(item.nom ?? item.nom_produit ?? "Produit");
+      const cat = String(item.categorie ?? "Général");
+      const prix = Number(item.prix ?? item.prixUnitaire ?? item.prix_unitaire ?? 0);
+      const img = String(item.image ?? item.imageUrl ?? item.image_url ?? "");
+
+      return `
+        <article class="product-card">
+          <a class="product-card__media" href="produit.php?id=${id}">
+            ${img ? `<img src="${echapperProduit(img)}" alt="${echapperProduit(nom)}" loading="lazy">` : `<div class="product-card__placeholder">${echapperProduit(nom.slice(0, 2).toUpperCase())}</div>`}
+          </a>
+          <div class="product-card__body">
+            <span class="product-card__cat">${echapperProduit(cat)}</span>
+            <h3 class="product-card__title"><a href="produit.php?id=${id}">${echapperProduit(nom)}</a></h3>
+            <div class="product-card__foot">
+              <strong class="num">${formaterPrixProduit(prix)}</strong>
+              <a class="btn btn--ghost" href="produit.php?id=${id}">Voir</a>
+            </div>
+          </div>
+        </article>`;
+    })
+    .join("");
+}
+
+async function initProduit() {
+  if (typeof initUI === "function") {
+    try {
+      initUI();
+    } catch {
+      // Ne pas bloquer le rendu du produit
+    }
+  }
+
+  const produitInitial = window.PRODUIT_BDD || null;
+  const similairesInitials = window.PRODUITS_SIMILAIRES_BDD || [];
+
+  if (produitInitial && produitInitial.id) {
+    rendreFicheProduit(produitInitial);
+    rendreSimilairesProduit(similairesInitials);
+    return;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const idParam = params.get("id");
+  if (!idParam) {
+    rendreProduitIntrouvable();
+    return;
+  }
+
+  try {
+    const res = await fetch(`api/produits.php?id=${encodeURIComponent(idParam)}`);
+    const data = await res.json();
+    const prod = data?.produit || data?.data || (Array.isArray(data) ? data[0] : null);
+    if (prod && prod.id) {
+      rendreFicheProduit(prod);
+      rendreSimilairesProduit(data?.similaires || []);
+    } else {
+      rendreProduitIntrouvable();
+    }
+  } catch {
+    rendreProduitIntrouvable();
+  }
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initProduit);
+} else {
+  initProduit();
+}
