@@ -64,7 +64,7 @@ $produitsFormates = array_map(static function (array $row): array {
 
       <nav class="nav" aria-label="Navigation principale">
         <ul class="nav__list">
-          <li><a href="index.php">Accueil</a></li>
+          <li><a href="index.html">Accueil</a></li>
           <li><a href="catalogue.php" aria-current="page">Catalogue</a></li>
           <li><a href="contact.php">Contact</a></li>
           <?php if (!empty($_SESSION['client_id'])): ?>
