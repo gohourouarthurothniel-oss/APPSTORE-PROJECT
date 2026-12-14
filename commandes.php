@@ -75,7 +75,7 @@ foreach ($commandesRows as $row) {
         <ul class="nav__list">
           <li><a href="index.php">Accueil</a></li>
           <li><a href="catalogue.php">Catalogue</a></li>
-          <li><a href="contact.html">Contact</a></li>
+          <li><a href="contact.php">Contact</a></li>
         </ul>
       </nav>
       <div class="header__actions">
@@ -126,7 +126,7 @@ foreach ($commandesRows as $row) {
             <li><a href="profil.php">Mon profil</a></li>
             <li><a href="commandes.php">Mes commandes</a></li>
             <li><a href="panier.php">Mon panier</a></li>
-            <li><a href="contact.html">Contact</a></li>
+            <li><a href="contact.php">Contact</a></li>
           </ul>
         </nav>
         <nav aria-label="Navigation du pied de page">
@@ -134,7 +134,7 @@ foreach ($commandesRows as $row) {
           <ul>
             <li><a href="index.php">Accueil</a></li>
             <li><a href="catalogue.php">Catalogue</a></li>
-            <li><a href="contact.html">Contact</a></li>
+            <li><a href="contact.php">Contact</a></li>
           </ul>
         </nav>
         <div>

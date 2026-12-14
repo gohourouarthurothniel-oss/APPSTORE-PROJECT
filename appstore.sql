@@ -11,11 +11,20 @@ SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
 SET time_zone = "+00:00";
 
+--
+-- Base de données : `appstore`
+-- La collation est imposée pour rester cohérente avec les tables
+-- et les paramètres des procédures stockées (utf8mb4_unicode_ci).
+--
+CREATE DATABASE IF NOT EXISTS `appstore`
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+USE `appstore`;
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
 /*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
-/*!40101 SET NAMES utf8mb4 */;
+/*!40101 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci */;
 
 --
 -- Base de données : `appstore`
@@ -348,11 +357,15 @@ DROP PROCEDURE IF EXISTS `sp_liste_livreurs`$$
 CREATE DEFINER=`root`@`localhost` PROCEDURE `sp_liste_livreurs` (IN `p_actifs_seulement` TINYINT)   BEGIN
     SELECT l.Id_Livreur, l.NomComplet_Livreur, l.Email_Livreur,
            l.Localisation_Livreur, l.Contact_Livreur, l.Profession_Livreur,
-           l.NiveauEtude_Livreur, l.Actif,
+           l.NiveauEtude_Livreur, l.Description_Livreur, l.Actif,
            (SELECT COUNT(*)
             FROM commande c
             WHERE c.Id_Livreur = l.Id_Livreur
-              AND c.Statut_Commande = 'en_cours') AS Nb_En_Cours
+              AND c.Statut_Commande = 'en_cours') AS Nb_En_Cours,
+           (SELECT COUNT(*)
+            FROM commande c
+            WHERE c.Id_Livreur = l.Id_Livreur
+              AND c.Statut_Commande = 'livree') AS Nb_Livrees
     FROM livreur l
     WHERE p_actifs_seulement = 0 OR l.Actif = 1
     ORDER BY l.NomComplet_Livreur;

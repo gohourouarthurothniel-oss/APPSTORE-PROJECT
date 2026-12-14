@@ -16,10 +16,13 @@ function nettoyerErreurSQL(Throwable $e): string
 {
     $msg = $e->getMessage();
     if (preg_match('/1644\s+(.+)$/', $msg, $m)) {
-        return $m[1];
+        return trim($m[1]);
     }
     if (preg_match('/SQLSTATE\[45000\]:.*:\s*\d+\s+(.+)$/', $msg, $m)) {
-        return $m[1];
+        return trim($m[1]);
+    }
+    if (!$e instanceof PDOException) {
+        return $msg;
     }
     return 'Erreur lors de l’opération sur les livreurs en base de données.';
 }
@@ -65,6 +68,7 @@ try {
 
     if ($methode === 'POST') {
         $raw = file_get_contents('php://input');
+        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw ?? '');
         $data = json_decode($raw ?: '', true);
         if (!is_array($data)) {
             $data = $_POST;
@@ -78,7 +82,19 @@ try {
                 throw new InvalidArgumentException('Identifiant de livreur invalide.');
             }
 
-            $stmt = $db->prepare('CALL sp_basculer_statut_livreur(:id_livreur)');
+            $stmtEtat = $db->prepare('SELECT Actif FROM livreur WHERE Id_Livreur = :id LIMIT 1');
+            $stmtEtat->bindValue(':id', $idLivreur, PDO::PARAM_INT);
+            $stmtEtat->execute();
+            $etat = $stmtEtat->fetch(PDO::FETCH_ASSOC);
+            if (!$etat) {
+                throw new InvalidArgumentException('Livreur introuvable.');
+            }
+
+            $procedure = ((int) ($etat['Actif'] ?? 0) === 1)
+                ? 'sp_desactiver_livreur'
+                : 'sp_reactiver_livreur';
+
+            $stmt = $db->prepare('CALL ' . $procedure . '(:id_livreur)');
             $stmt->bindValue(':id_livreur', $idLivreur, PDO::PARAM_INT);
             $stmt->execute();
             $res = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -117,20 +133,50 @@ try {
             if ($nom === '' || $email === '' || $contact === '' || $localisation === '') {
                 throw new InvalidArgumentException('Le nom, l’e-mail, le contact et la zone sont obligatoires.');
             }
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                throw new InvalidArgumentException('Adresse e-mail invalide.');
+            }
 
-            $hash = $motDePasse !== '' ? password_hash($motDePasse, PASSWORD_DEFAULT) : null;
+            $stmtExiste = $db->prepare('SELECT Id_Livreur FROM livreur WHERE LOWER(Email_Livreur) = LOWER(:email) AND Id_Livreur <> :id LIMIT 1');
+            $stmtExiste->bindValue(':email', $email, PDO::PARAM_STR);
+            $stmtExiste->bindValue(':id', $idLivreur, PDO::PARAM_INT);
+            $stmtExiste->execute();
+            if ($stmtExiste->fetch()) {
+                throw new InvalidArgumentException('Cette adresse e-mail est déjà utilisée par un autre livreur.');
+            }
 
-            $stmt = $db->prepare('CALL sp_modifier_livreur(:id_livreur, :nom, :contact, :localisation, :mdp)');
-            $stmt->bindValue(':id_livreur', $idLivreur, PDO::PARAM_INT);
+            $champs = [
+                'NomComplet_Livreur = :nom',
+                'Email_Livreur = :email',
+                'Contact_Livreur = :contact',
+                'Localisation_Livreur = :localisation',
+                'Description_Livreur = :description',
+                'NiveauEtude_Livreur = :niveau_etude',
+                'Profession_Livreur = :profession',
+            ];
+
+            $stmt = $db->prepare('UPDATE livreur SET ' . implode(', ', $champs) . ' WHERE Id_Livreur = :id_livreur');
             $stmt->bindValue(':nom', $nom, PDO::PARAM_STR);
+            $stmt->bindValue(':email', $email, PDO::PARAM_STR);
             $stmt->bindValue(':contact', $contact, PDO::PARAM_STR);
             $stmt->bindValue(':localisation', $localisation, PDO::PARAM_STR);
-            $stmt->bindValue(':mdp', $hash, $hash !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':description', $description !== '' ? $description : null, $description !== '' ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':niveau_etude', $niveauEtude !== '' ? $niveauEtude : null, $niveauEtude !== '' ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':profession', $profession !== '' ? $profession : null, $profession !== '' ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':id_livreur', $idLivreur, PDO::PARAM_INT);
             $stmt->execute();
-            $res = $stmt->fetch(PDO::FETCH_ASSOC);
-            while ($stmt->nextRowset()) {
+
+            if ($motDePasse !== '') {
+                $stmtMdp = $db->prepare('UPDATE livreur SET Mdp_Livreur = :mdp WHERE Id_Livreur = :id_livreur');
+                $stmtMdp->bindValue(':mdp', password_hash($motDePasse, PASSWORD_DEFAULT), PDO::PARAM_STR);
+                $stmtMdp->bindValue(':id_livreur', $idLivreur, PDO::PARAM_INT);
+                $stmtMdp->execute();
             }
-            $stmt->closeCursor();
+
+            $stmtInfo = $db->prepare('SELECT Id_Livreur, NomComplet_Livreur, Actif FROM livreur WHERE Id_Livreur = :id LIMIT 1');
+            $stmtInfo->bindValue(':id', $idLivreur, PDO::PARAM_INT);
+            $stmtInfo->execute();
+            $res = $stmtInfo->fetch(PDO::FETCH_ASSOC) ?: [];
 
             echo json_encode([
                 'ok' => true,

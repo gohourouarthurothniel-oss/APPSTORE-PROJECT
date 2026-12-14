@@ -32,7 +32,7 @@ function rendreProduitIntrouvable() {
   if (!fiche) return;
 
   fiche.innerHTML = `
-    <div class="empty-state" style="background:var(--clr-surface);border-radius:var(--radius-lg);padding:var(--sp-8);text-align:center;">
+    <div class="empty-state" style="background:#fff;border:1px solid var(--clr-line);border-radius:var(--r-card);padding:var(--sp-8);text-align:center;">
       <h2>Produit introuvable</h2>
       <p style="color:var(--clr-muted);margin:var(--sp-3) 0 var(--sp-5);">
         Ce produit n'existe pas ou a été retiré du catalogue. Revenez au catalogue pour découvrir nos produits disponibles.
@@ -64,7 +64,7 @@ function rendreFicheProduit(p) {
   document.title = `${nom} — APPSTORE`;
 
   const visuelHtml = image
-    ? `<img src="${echapperProduit(image)}" alt="${echapperProduit(nom)}" style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius-md);">`
+    ? `<img src="${echapperProduit(image)}" alt="${echapperProduit(nom)}">`
     : `<div class="pdp__placeholder" aria-hidden="true">${echapperProduit(nom.slice(0, 2).toUpperCase())}</div>`;
 
   const badgeStockHtml = indisponible
@@ -86,13 +86,14 @@ function rendreFicheProduit(p) {
       <p class="pdp__price num">${formaterPrixProduit(prix)}</p>
       <p class="pdp__desc">${echapperProduit(description)}</p>
 
-      <div class="pdp__actions" style="display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-5);">
-        <label class="visually-hidden" for="qte-produit">Quantité</label>
-        <input id="qte-produit" type="number" min="1" max="${Math.max(1, stock)}" value="1"
-               ${indisponible ? "disabled" : ""}
-               style="width:84px;padding:10px 12px;border:1px solid var(--clr-border);border-radius:var(--radius-md);">
+      <div class="pdp__actions">
+        <div class="pdp__qty">
+          <label class="visually-hidden" for="qte-produit">Quantité</label>
+          <input id="qte-produit" type="number" min="1" max="${Math.max(1, stock)}" value="1"
+                 ${indisponible ? "disabled" : ""}>
+        </div>
         <button class="btn btn--primary" type="button" id="btn-ajouter-pdp"
-                data-ajouter-panier="${id}" ${indisponible ? "disabled" : ""}>
+                ${indisponible ? "disabled" : ""}>
           ${indisponible ? "Indisponible" : "Ajouter au panier"}
         </button>
         <a class="btn btn--ghost" href="catalogue.php">Retour au catalogue</a>
@@ -104,19 +105,10 @@ function rendreFicheProduit(p) {
 
   btnAjouter?.addEventListener("click", () => {
     const qte = Math.max(1, Math.min(stock || 1, Number(inputQte?.value || 1)));
-    if (typeof ajouterAuPanier === "function") {
+    if (typeof Panier !== "undefined" && typeof Panier.ajouter === "function") {
+      Panier.ajouter(id, qte);
+    } else if (typeof ajouterAuPanier === "function") {
       ajouterAuPanier(id, qte);
-    } else if (typeof Panier !== "undefined" && typeof Panier.ajouter === "function") {
-      Panier.ajouter({
-        id,
-        nom,
-        prix,
-        image,
-        quantite: qte,
-      });
-      if (typeof Toast !== "undefined" && Toast.afficher) {
-        Toast.afficher(`${nom} ajouté au panier.`, "success");
-      }
     }
   });
 }

@@ -25,6 +25,7 @@ if ($idClient <= 0) {
 }
 
 $raw = file_get_contents('php://input');
+$raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw ?? '');
 $data = json_decode($raw ?: '', true);
 
 if (!is_array($data)) {

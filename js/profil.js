@@ -130,19 +130,14 @@ function installerDeconnexionProfil() {
     try {
       let deconnecte = false;
 
-      for (const url of ["deconnexion.php", "backend/deconnexion.php"]) {
-        try {
-          const r = await fetch(url, {
-            method: "POST",
-            headers: { "X-Requested-With": "XMLHttpRequest" },
-          });
-          if (r.ok) {
-            deconnecte = true;
-            break;
-          }
-        } catch {
-          // Essayer l'URL suivante
-        }
+      try {
+        const r = await fetch("deconnexion.php", {
+          method: "POST",
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+        });
+        deconnecte = r.ok;
+      } catch {
+        deconnecte = false;
       }
 
       if (!deconnecte) {

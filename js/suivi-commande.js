@@ -169,7 +169,7 @@ function peindreSuivi() {
         <span>Total ${code === "livree" ? "payé" : "à payer"}</span>
         <span class="num">${formatFCFA(commandeSuivie.prixTotal)}</span>
       </div>
-      <a class="btn btn--outline btn--block" href="catalogue.html">Faire une nouvelle commande</a>
+      <a class="btn btn--outline btn--block" href="catalogue.php">Faire une nouvelle commande</a>
     </aside>`;
 
   installerSecoursImages(conteneur);

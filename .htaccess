@@ -1,0 +1,21 @@
+# =============================================================
+# APPSTORE — protection minimale du dossier publié par Apache.
+# =============================================================
+
+# Pas de listage des dossiers
+Options -Indexes
+
+# Fichiers sensibles : configuration, sauvegardes SQL, dépendances
+<FilesMatch "^(\.env(\..*)?|\.git.*|composer\.(json|lock)|appstore.*\.sql)$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Dossiers internes jamais servis directement
+  RewriteRule ^(backend|vendor)(/|$) - [F,L]
+
+  # Fichiers de sauvegarde / temporaires
+  RewriteRule \.(sql|ini|log|bak|old|orig)$ - [F,L]
+</IfModule>

@@ -66,7 +66,7 @@ $clientPrefill = [
         <ul class="nav__list">
           <li><a href="index.php">Accueil</a></li>
           <li><a href="catalogue.php">Catalogue</a></li>
-          <li><a href="contact.html">Contact</a></li>
+          <li><a href="contact.php">Contact</a></li>
         </ul>
       </nav>
 
@@ -180,7 +180,7 @@ $clientPrefill = [
             <li><a href="index.php">Accueil</a></li>
             <li><a href="catalogue.php">Catalogue</a></li>
             <li><a href="panier.php">Panier</a></li>
-            <li><a href="contact.html">Contact</a></li>
+            <li><a href="contact.php">Contact</a></li>
           </ul>
         </nav>
         <nav aria-label="Catégories du pied de page">

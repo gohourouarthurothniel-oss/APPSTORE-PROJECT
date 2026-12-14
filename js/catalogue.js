@@ -43,7 +43,8 @@ function appliquerFiltres(options = {}) {
   const resultats = obtenirProduitsCatalogue().filter((produit) => {
     const correspondNom = String(produit.nom || "").toLowerCase().includes(recherche);
     const correspondCat =
-      categorie === "tous" || produit.categorie === categorie;
+      categorie === "tous" ||
+      String(produit.categorie || "").toLowerCase() === categorie;
     return correspondNom && correspondCat;
   });
 

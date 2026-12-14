@@ -40,25 +40,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'marqu
         exit;
     }
 
-    $upd = $db->prepare("
-        UPDATE commande
-        SET Statut_Commande = 'livree'
-        WHERE Id_Commande = :id_commande
-          AND Id_Livreur = :id_livreur
-          AND Statut_Commande <> 'annulee'
-    ");
-    $upd->execute([
-        ':id_commande' => $idCommande,
-        ':id_livreur'  => $idLivreur,
-    ]);
-
-    if ($upd->rowCount() === 0) {
-        http_response_code(404);
-        echo json_encode(['ok' => false, 'message' => 'Commande introuvable ou non attribuée à votre compte.']);
+    try {
+        $stmt = $db->prepare('CALL sp_marquer_livree(:id_commande, :acteur, :id_livreur)');
+        $stmt->bindValue(':id_commande', $idCommande, PDO::PARAM_INT);
+        $stmt->bindValue(':acteur', 'livreur', PDO::PARAM_STR);
+        $stmt->bindValue(':id_livreur', $idLivreur, PDO::PARAM_INT);
+        $stmt->execute();
+        $res = $stmt->fetch(PDO::FETCH_ASSOC);
+        while ($stmt->nextRowset()) {
+        }
+        $stmt->closeCursor();
+    } catch (Throwable $e) {
+        http_response_code(400);
+        $message = $e->getMessage();
+        if (preg_match('/1644\s+(.+)$/', $message, $m)) {
+            $message = $m[1];
+        } else {
+            $message = 'Impossible de marquer cette commande comme livrée.';
+        }
+        echo json_encode(['ok' => false, 'message' => $message]);
         exit;
     }
 
-    echo json_encode(['ok' => true, 'id_commande' => $idCommande, 'statut' => 'livree']);
+    echo json_encode([
+        'ok'          => true,
+        'id_commande' => (int) ($res['Id_Commande'] ?? $idCommande),
+        'statut'      => (string) ($res['Statut_Commande'] ?? 'livree'),
+    ]);
     exit;
 }
 
@@ -212,7 +220,7 @@ $livraisonsFormatees = array_map(static function (array $row) use ($lignesParCom
           <h3>Assistance</h3>
           <ul>
             <li><a href="index.php">Retour à la boutique</a></li>
-            <li><a href="contact.html">Contact</a></li>
+            <li><a href="contact.php">Contact</a></li>
           </ul>
         </nav>
         <div>

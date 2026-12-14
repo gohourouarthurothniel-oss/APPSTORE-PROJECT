@@ -30,11 +30,44 @@ function formaterProduitAppstore(array $row): array
 {
     $id = (int) ($row['Id_Produit'] ?? $row['id_produit'] ?? $row['Id'] ?? $row['id'] ?? 0);
     $nom = (string) ($row['Nom_Produit'] ?? $row['nom_produit'] ?? $row['Nom'] ?? $row['nom'] ?? 'Produit');
-    $categorie = (string) ($row['Categorie'] ?? $row['categorie'] ?? $row['Nom_Categorie'] ?? 'Général');
-    $description = (string) ($row['Description'] ?? $row['description'] ?? '');
-    $prix = (int) ($row['Prix_Unitaire'] ?? $row['prix_unitaire'] ?? $row['Prix'] ?? $row['prix'] ?? 0);
-    $stock = (int) ($row['Quantite_Stock'] ?? $row['quantite_stock'] ?? $row['Stock'] ?? $row['stock'] ?? 0);
-    $image = (string) ($row['Image_URL'] ?? $row['image_url'] ?? $row['Image'] ?? $row['image'] ?? '');
+    $categorie = (string) (
+        $row['Categorie_Produit']
+        ?? $row['Categorie']
+        ?? $row['categorie']
+        ?? $row['Nom_Categorie']
+        ?? 'Général'
+    );
+    $description = (string) (
+        $row['Description_Produit']
+        ?? $row['Description']
+        ?? $row['description']
+        ?? ''
+    );
+    $prix = (int) (
+        $row['PrixUnitaire_Produit']
+        ?? $row['Prix_Unitaire']
+        ?? $row['prix_unitaire']
+        ?? $row['Prix']
+        ?? $row['prix']
+        ?? 0
+    );
+    $stock = (int) (
+        $row['Stock_Produit']
+        ?? $row['Quantite_Stock']
+        ?? $row['quantite_stock']
+        ?? $row['Stock']
+        ?? $row['stock']
+        ?? 0
+    );
+    $seuil = (int) ($row['SeuilAlerte_Produit'] ?? $row['seuilAlerte'] ?? 5);
+    $image = (string) (
+        $row['Image_Produit']
+        ?? $row['Image_URL']
+        ?? $row['image_url']
+        ?? $row['Image']
+        ?? $row['image']
+        ?? ''
+    );
     $actif = isset($row['Actif']) ? (int) $row['Actif'] : (isset($row['actif']) ? (int) $row['actif'] : 1);
 
     return [
@@ -49,6 +82,7 @@ function formaterProduitAppstore(array $row): array
         'prixUnitaire'  => $prix,
         'stock'         => $stock,
         'quantiteStock' => $stock,
+        'seuilAlerte'   => $seuil,
         'image'         => $image,
         'imageUrl'      => $image,
         'actif'         => $actif,
@@ -82,6 +116,7 @@ function colonneIdProduit(array $sampleRow): string
 
 $produitData = null;
 $similairesData = [];
+$produitsTous = [];
 $debugErreur = '';
 
 try {
@@ -109,12 +144,6 @@ try {
         $stmt->bindValue(':id', $idProduit, PDO::PARAM_INT);
         $stmt->execute();
         $foundRow = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        // Si l'ID demandé n'existe pas, on prend le premier produit disponible
-        if (!$foundRow) {
-            $stmtFallback = $pdoConn->query("SELECT * FROM `{$tableProduit}` ORDER BY `{$colId}` ASC LIMIT 1");
-            $foundRow = $stmtFallback ? $stmtFallback->fetch(PDO::FETCH_ASSOC) : false;
-        }
     } elseif ($slugParam !== '') {
         $stmtAll = $pdoConn->query("SELECT * FROM `{$tableProduit}` ORDER BY `{$colId}` ASC");
         $allRows = $stmtAll ? $stmtAll->fetchAll(PDO::FETCH_ASSOC) : [];
@@ -145,6 +174,13 @@ try {
 
         foreach ($simRows as $sRow) {
             $similairesData[] = formaterProduitAppstore($sRow);
+        }
+
+        // Catalogue complet : nécessaire au panier local (badge, totaux).
+        $stmtTous = $pdoConn->query("SELECT * FROM `{$tableProduit}` ORDER BY `{$colId}` ASC");
+        $tousRows = $stmtTous ? $stmtTous->fetchAll(PDO::FETCH_ASSOC) : [];
+        foreach ($tousRows as $tRow) {
+            $produitsTous[] = formaterProduitAppstore($tRow);
         }
     }
 } catch (Throwable $e) {
@@ -272,6 +308,7 @@ $titrePage = $produitData
   <script>
     window.PRODUIT_BDD = <?= json_encode($produitData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.PRODUITS_SIMILAIRES_BDD = <?= json_encode($similairesData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    window.PRODUITS_BDD = <?= json_encode($produitsTous, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.PRODUIT_DEBUG_ERR = <?= json_encode($debugErreur, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   </script>
   <script src="js/ui.js" defer></script>

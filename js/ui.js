@@ -58,6 +58,81 @@ function echapperHTML(valeur) {
     .replaceAll("'", "&#039;");
 }
 
+/** Statuts de commande : libellés français et classes de pastille. */
+const STATUTS_COMMANDE = {
+  en_attente: { libelle: "En attente", classe: "badge-statut--en_attente" },
+  en_cours: { libelle: "En cours", classe: "badge-statut--en_cours" },
+  livree: { libelle: "Livrée", classe: "badge-statut--livree" },
+  annulee: { libelle: "Annulée", classe: "badge-statut--annulee" },
+};
+
+/** Normalise un statut quelconque ("En attente", "livrée"…) en code interne. */
+function codeStatut(statut) {
+  const brut = String(statut ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  if (brut.includes("annul")) return "annulee";
+  if (brut.includes("livr")) return "livree";
+  if (brut.includes("cours")) return "en_cours";
+  if (brut.includes("attent")) return "en_attente";
+  return brut;
+}
+
+/** Libellé français d'un statut de commande. */
+function libelleStatut(statut) {
+  const code = codeStatut(statut);
+  return STATUTS_COMMANDE[code]?.libelle ?? String(statut ?? "—");
+}
+
+/** Transforme "2026-12-14 01:51:54" (MySQL) en objet Date local. */
+function versDate(valeur) {
+  if (valeur instanceof Date) return valeur;
+  if (typeof valeur === "number") return new Date(valeur);
+  const texte = String(valeur ?? "").trim();
+  if (texte === "") return new Date(NaN);
+  // MySQL renvoie "AAAA-MM-JJ HH:MM:SS" : on force l'ISO pour Safari.
+  const normalise = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(texte)
+    ? texte.replace(" ", "T")
+    : texte;
+  return new Date(normalise);
+}
+
+/** "lundi 14 décembre 2026 à 01:51" — repli sur la valeur brute si invalide. */
+function dateLongue(valeur) {
+  const date = versDate(valeur);
+  if (Number.isNaN(date.getTime())) return String(valeur ?? "—");
+  const jour = date.toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const heure = date.toLocaleTimeString("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${jour} à ${heure}`;
+}
+
+/** "14/12/2026" — version courte pour les tableaux. */
+function dateCourte(valeur) {
+  const date = versDate(valeur);
+  if (Number.isNaN(date.getTime())) return String(valeur ?? "—");
+  return date.toLocaleDateString("fr-FR");
+}
+
+/** Pastille colorée prête à insérer dans le DOM. */
+function chipStatutHTML(statut) {
+  const code = codeStatut(statut);
+  const meta = STATUTS_COMMANDE[code] ?? { libelle: String(statut ?? "—"), classe: "" };
+  return `<span class="badge-statut ${meta.classe}">${echapperHTML(meta.libelle)}</span>`;
+}
+
 /** Lève un délai (utile pour la recherche à la frappe). */
 function debounce(fonction, delaiMs) {
   let minuteur;
@@ -621,10 +696,65 @@ const MenuMobile = {
     menu.innerHTML = `
       <button class="drawer-nav__backdrop" type="button" data-fermer-menu aria-label="Fermer le menu"></button>
       <nav class="drawer-nav__panel">
-        <a class="logo" href="index.html">APPSTORE<span>.</span></a>
+        <a class="logo" href="index.php">APPSTORE<span>.</span></a>
         <ul class="drawer-nav__list" data-menu-mobile-liste></ul>
         <p style="font-size:.8rem;color:var(--clr-muted);margin-top:auto;">Paiement à la livraison<br>Prix en francs CFA (XOF)</p>
       </nav>`;
+    const liste = $("[data-menu-mobile-liste]", menu);
+
+    // Reprend les liens de la navigation de l'en-tête (variable selon le rôle).
+    const liensEntete = $$(".header .nav__list a");
+    for (const lien of liensEntete) {
+      const href = lien.getAttribute("href");
+      if (!href) continue;
+      const item = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = href;
+      a.textContent = lien.textContent.trim();
+      if (lien.getAttribute("aria-current")) a.setAttribute("aria-current", "page");
+      item.appendChild(a);
+      liste.appendChild(item);
+    }
+
+    // Accès compte / espace client, puis panier sur les pages publiques.
+    const lienCompte = $("[data-lien-compte]");
+    if (lienCompte) {
+      const href = lienCompte.getAttribute("href") || "connexion.php";
+      const item = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = href;
+      a.textContent = /profil/i.test(href)
+        ? "Mon profil"
+        : /admin/i.test(href)
+          ? "Administration"
+          : "Mon compte";
+      item.appendChild(a);
+      liste.appendChild(item);
+    }
+
+    if ($("[data-ouvrir-tiroir]")) {
+      const item = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = "panier.php";
+      a.textContent = "Mon panier";
+      item.appendChild(a);
+      liste.appendChild(item);
+    }
+
+    // Déconnexion : bouton dans le tiroir, relié au bouton réel de la page.
+    if ($("[data-deconnexion]")) {
+      const item = document.createElement("li");
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "nav__logout";
+      bouton.textContent = "Déconnexion";
+      bouton.addEventListener("click", () => {
+        window.location.href = "deconnexion.php";
+      });
+      item.appendChild(bouton);
+      liste.appendChild(item);
+    }
+
     document.body.appendChild(menu);
     this.refs = menu;
   },

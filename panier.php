@@ -52,13 +52,13 @@ $produitsFormates = array_map(static function (array $row): array {
 
   <header class="header">
     <div class="container header__inner">
-      <a class="logo" href="index.html">APPSTORE<span>.</span></a>
+      <a class="logo" href="index.php">APPSTORE<span>.</span></a>
 
       <nav class="nav" aria-label="Navigation principale">
         <ul class="nav__list">
-          <li><a href="index.html">Accueil</a></li>
+          <li><a href="index.php">Accueil</a></li>
           <li><a href="catalogue.php">Catalogue</a></li>
-          <li><a href="contact.html">Contact</a></li>
+          <li><a href="contact.php">Contact</a></li>
         </ul>
       </nav>
 
@@ -112,16 +112,16 @@ $produitsFormates = array_map(static function (array $row): array {
     <div class="container">
       <div class="footer__grid">
         <div class="footer__brand">
-          <a class="logo" href="index.html" style="color:#fff;">APPSTORE<span>.</span></a>
+          <a class="logo" href="index.php" style="color:#fff;">APPSTORE<span>.</span></a>
           <p>Boutique en ligne d'électronique et de matériel informatique. Commandez simplement, payez à la livraison.</p>
         </div>
         <nav aria-label="Navigation du pied de page">
           <h3>Navigation</h3>
           <ul>
-            <li><a href="index.html">Accueil</a></li>
+            <li><a href="index.php">Accueil</a></li>
             <li><a href="catalogue.php">Catalogue</a></li>
             <li><a href="panier.php">Panier</a></li>
-            <li><a href="contact.html">Contact</a></li>
+            <li><a href="contact.php">Contact</a></li>
           </ul>
         </nav>
         <nav aria-label="Catégories du pied de page">

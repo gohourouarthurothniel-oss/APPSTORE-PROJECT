@@ -79,10 +79,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? 'envoyer_messa
         ]);
     } catch (Throwable $e) {
         http_response_code(400);
-        echo json_encode([
-            'ok'      => false,
-            'message' => $e->getMessage(),
-        ]);
+        $message = $e->getMessage();
+        if (preg_match('/1644\s+(.+)$/', $message, $m)) {
+            $message = trim($m[1]);
+        } elseif (preg_match('/SQLSTATE\[45000\]:.*:\s*\d+\s+(.+)$/', $message, $m)) {
+            $message = trim($m[1]);
+        } elseif (!$e instanceof PDOException) {
+            $message = $e->getMessage();
+        } else {
+            $message = 'Impossible d’enregistrer le message pour le moment.';
+        }
+        echo json_encode(['ok' => false, 'message' => $message]);
     }
     exit;
 }

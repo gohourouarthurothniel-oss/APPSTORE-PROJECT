@@ -40,6 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $erreur_inscription = 'Adresse e-mail invalide.';
         } elseif (strlen($motdepasse_user) < 8) {
             $erreur_inscription = 'Le mot de passe doit contenir au moins 8 caractères.';
+        } elseif (!preg_match('/[A-Za-z]/', $motdepasse_user) || !preg_match('/\d/', $motdepasse_user)) {
+            $erreur_inscription = 'Le mot de passe doit mélanger des lettres et des chiffres.';
         } elseif ($motdepasse_user !== $motdepasse2_user) {
             $erreur_inscription = 'Les mots de passe ne correspondent pas.';
         } elseif (!$conditions) {
@@ -211,7 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <ul class="nav__list">
           <li><a href="index.php">Accueil</a></li>
           <li><a href="catalogue.php">Catalogue</a></li>
-          <li><a href="contact.html">Contact</a></li>
+          <li><a href="contact.php">Contact</a></li>
         </ul>
       </nav>
       <div class="header__actions">

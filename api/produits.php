@@ -6,12 +6,6 @@ header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../backend/config.php';
 
-if (empty($_SESSION['admin_id'])) {
-    http_response_code(401);
-    echo json_encode(['ok' => false, 'message' => 'Accès administrateur requis.']);
-    exit;
-}
-
 function nettoyerErreurSQL(Throwable $e): string
 {
     $msg = $e->getMessage();
@@ -21,7 +15,84 @@ function nettoyerErreurSQL(Throwable $e): string
     if (preg_match('/SQLSTATE\[45000\]:.*:\s*\d+\s+(.+)$/', $msg, $m)) {
         return $m[1];
     }
+    if (!$e instanceof PDOException) {
+        return $msg;
+    }
     return 'Erreur lors de l’opération en base de données.';
+}
+
+function formaterProduitApi(array $row): array
+{
+    $id = (int) (
+        $row['Id_Produit']
+        ?? $row['id_produit']
+        ?? $row['id']
+        ?? 0
+    );
+    $nom = (string) (
+        $row['Nom_Produit']
+        ?? $row['nom_produit']
+        ?? $row['nom']
+        ?? 'Produit'
+    );
+    $categorie = (string) (
+        $row['Categorie_Produit']
+        ?? $row['Categorie']
+        ?? $row['categorie']
+        ?? 'Général'
+    );
+    $description = (string) (
+        $row['Description_Produit']
+        ?? $row['Description']
+        ?? $row['description']
+        ?? ''
+    );
+    $prix = (int) (
+        $row['PrixUnitaire_Produit']
+        ?? $row['Prix_Unitaire']
+        ?? $row['prix_unitaire']
+        ?? $row['Prix']
+        ?? $row['prix']
+        ?? 0
+    );
+    $stock = (int) (
+        $row['Stock_Produit']
+        ?? $row['Quantite_Stock']
+        ?? $row['quantite_stock']
+        ?? $row['Stock']
+        ?? $row['stock']
+        ?? 0
+    );
+    $seuil = (int) (
+        $row['SeuilAlerte_Produit']
+        ?? $row['seuilAlerte']
+        ?? 5
+    );
+    $image = (string) (
+        $row['Image_Produit']
+        ?? $row['Image_URL']
+        ?? $row['image_url']
+        ?? $row['Image']
+        ?? $row['image']
+        ?? ''
+    );
+
+    return [
+        'id'            => $id,
+        'id_produit'    => $id,
+        'nom'           => $nom,
+        'nom_produit'   => $nom,
+        'categorie'     => $categorie,
+        'description'   => $description,
+        'prix'          => $prix,
+        'prixUnitaire'  => $prix,
+        'stock'         => $stock,
+        'quantiteStock' => $stock,
+        'seuilAlerte'   => $seuil,
+        'image'         => $image,
+        'imageUrl'      => $image,
+        'actif'         => 1,
+    ];
 }
 
 function enregistrerImageUpload(?array $fichier): ?string
@@ -71,6 +142,73 @@ $methode = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 try {
     if ($methode === 'GET') {
+        // Lecture publique : catalogue, filtres et fiche produit.
+        $idProduit = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+
+        if ($idProduit > 0) {
+            $stmt = $db->prepare(
+                'SELECT Id_Produit, Nom_Produit, Categorie_Produit, Description_Produit,
+                        Image_Produit, Stock_Produit, SeuilAlerte_Produit, PrixUnitaire_Produit
+                 FROM produit
+                 WHERE Id_Produit = :id
+                 LIMIT 1'
+            );
+            $stmt->bindValue(':id', $idProduit, PDO::PARAM_INT);
+            $stmt->execute();
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$row) {
+                http_response_code(404);
+                echo json_encode(['ok' => false, 'message' => 'Produit introuvable.']);
+                exit;
+            }
+
+            $produit = formaterProduitApi($row);
+
+            $stmtSim = $db->prepare(
+                'SELECT Id_Produit, Nom_Produit, Categorie_Produit, Description_Produit,
+                        Image_Produit, Stock_Produit, SeuilAlerte_Produit, PrixUnitaire_Produit
+                 FROM produit
+                 WHERE Id_Produit <> :id AND Categorie_Produit = :cat
+                 ORDER BY Id_Produit DESC
+                 LIMIT 4'
+            );
+            $stmtSim->bindValue(':id', $idProduit, PDO::PARAM_INT);
+            $stmtSim->bindValue(':cat', $produit['categorie'], PDO::PARAM_STR);
+            $stmtSim->execute();
+            $simRows = $stmtSim->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+            if (count($simRows) < 4) {
+                // Complète avec les autres produits du catalogue.
+                $stmtPlus = $db->prepare(
+                    'SELECT Id_Produit, Nom_Produit, Categorie_Produit, Description_Produit,
+                            Image_Produit, Stock_Produit, SeuilAlerte_Produit, PrixUnitaire_Produit
+                     FROM produit
+                     WHERE Id_Produit <> :id
+                     ORDER BY Id_Produit DESC
+                     LIMIT 4'
+                );
+                $stmtPlus->bindValue(':id', $idProduit, PDO::PARAM_INT);
+                $stmtPlus->execute();
+                $dejaVus = array_map(static fn(array $r): int => (int) ($r['Id_Produit'] ?? 0), $simRows);
+                foreach ($stmtPlus->fetchAll(PDO::FETCH_ASSOC) as $autre) {
+                    if (count($simRows) >= 4) {
+                        break;
+                    }
+                    if (!in_array((int) $autre['Id_Produit'], $dejaVus, true)) {
+                        $simRows[] = $autre;
+                    }
+                }
+            }
+
+            echo json_encode([
+                'ok'         => true,
+                'produit'    => $produit,
+                'similaires' => array_map('formaterProduitApi', $simRows),
+            ]);
+            exit;
+        }
+
         $recherche = trim((string) ($_GET['q'] ?? ''));
         $stmt = $db->prepare('CALL sp_lister_produits(:cat, :recherche)');
         $stmt->bindValue(':cat', null, PDO::PARAM_NULL);
@@ -86,6 +224,13 @@ try {
     }
 
     if ($methode === 'POST') {
+        // Écriture réservée aux administrateurs connectés.
+        if (empty($_SESSION['admin_id'])) {
+            http_response_code(401);
+            echo json_encode(['ok' => false, 'message' => 'Accès administrateur requis.']);
+            exit;
+        }
+
         $action = trim((string) ($_POST['action'] ?? 'create'));
 
         if ($action === 'stock') {

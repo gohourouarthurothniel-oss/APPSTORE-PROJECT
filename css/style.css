@@ -968,28 +968,121 @@ select {
 
 .pdp {
   display: grid;
-  gap: var(--sp-5);
+  gap: var(--sp-6);
   padding-bottom: var(--sp-6);
+  align-items: start;
 }
 
 .pdp__media {
   position: relative;
-  aspect-ratio: 1 / 1;
-  background: var(--thumb-bg, var(--chip-lilac));
+  aspect-ratio: 4 / 3;
+  max-height: 380px;
+  background: #fff;
+  border: 1px solid var(--clr-line);
   border-radius: var(--r-card);
   display: grid;
   place-items: center;
   overflow: hidden;
-  padding: var(--sp-6);
+  box-shadow: 0 16px 36px rgba(11, 27, 51, 0.08);
 }
 .pdp__media img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover; /* photo réelle : remplit le carré sans déformation */
-  object-position: 68% 50%; /* centre le sujet (photo paysagère) */
+  object-fit: contain; /* photo produit : entière, jamais rognée */
+  object-position: 50% 50%;
+  padding: var(--sp-4);
 }
+.pdp__placeholder {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 800;
+  color: var(--clr-muted);
+  letter-spacing: 0.04em;
+}
+
+/* Contenu éditorial de la fiche produit */
+.pdp__body {
+  display: grid;
+  gap: var(--sp-3);
+  align-content: start;
+  min-width: 0;
+}
+.pdp__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--chip-paper);
+  color: var(--clr-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.badge-stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--clr-success-soft);
+  color: var(--clr-success);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.badge-stock::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.badge-stock--faible {
+  background: #fff4e5;
+  color: #b45309;
+}
+.badge-stock--rupture {
+  background: var(--clr-danger-soft);
+  color: var(--clr-danger);
+}
+.pdp__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding-top: var(--sp-4);
+  margin-top: var(--sp-2);
+  border-top: 1px solid var(--clr-line);
+}
+.pdp__qty input {
+  width: 78px;
+  min-height: 46px;
+  padding: 0 var(--sp-3);
+  text-align: center;
+  font: inherit;
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--clr-ink);
+  background: #fff;
+  border: 1px solid var(--clr-line);
+  border-radius: var(--r-ctrl);
+}
+.pdp__qty input:focus-visible {
+  outline: 2px solid var(--clr-primary);
+  outline-offset: 2px;
+}
+.pdp__actions .btn {
+  min-height: 46px;
+}
+
 
 /* Visuel du héro vedette : photo réelle (statique, nette) */
 #hero-produit {
@@ -1371,6 +1464,7 @@ select {
 .field {
   display: grid;
   gap: 6px;
+  min-width: 0;
 }
 .field > label {
   font-weight: 600;
@@ -1673,9 +1767,19 @@ select {
   }
 
   .pdp {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     gap: var(--sp-7);
     align-items: start;
+  }
+  .pdp__media {
+    max-height: 430px;
+  }
+  .pdp__body {
+    padding: var(--sp-6);
+    background: #fff;
+    border: 1px solid var(--clr-line);
+    border-radius: var(--r-card);
+    box-shadow: 0 16px 36px rgba(11, 27, 51, 0.06);
   }
 
   .cart-layout {
@@ -1696,7 +1800,7 @@ select {
   }
 
   .form-row {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1873,6 +1977,82 @@ select {
   display: grid;
   gap: var(--sp-4);
   grid-template-columns: repeat(2, 1fr);
+}
+
+/* Pastilles de statut (commandes, produits, livreurs) */
+.badge-statut {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: var(--chip-paper);
+  color: var(--clr-ink);
+}
+.badge-statut--en_attente,
+.badge-statut--en-cours {
+  background: #fff4e5;
+  color: #b45309;
+}
+.badge-statut--livree {
+  background: var(--clr-success-soft);
+  color: var(--clr-success);
+}
+.badge-statut--annulee {
+  background: var(--clr-danger-soft);
+  color: var(--clr-danger);
+}
+
+/* Graphique en barres horizontales (tableau de bord) */
+.bar-chart {
+  display: grid;
+  gap: var(--sp-3);
+}
+.bar-chart__row {
+  display: grid;
+  grid-template-columns: minmax(72px, 96px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: 0.88rem;
+}
+.bar-chart__label {
+  color: var(--clr-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar-chart__track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--chip-paper);
+  overflow: hidden;
+}
+.bar-chart__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--clr-primary);
+  transition: width 0.25s ease;
+}
+.bar-chart__fill.is-pending {
+  background: #f59e0b;
+}
+.bar-chart__fill.is-active {
+  background: var(--clr-primary);
+}
+.bar-chart__fill.is-done {
+  background: var(--clr-success);
+}
+.bar-chart__fill.is-cancel {
+  background: var(--clr-danger);
+}
+.bar-chart__val {
+  font-weight: 600;
+  justify-self: end;
+  white-space: nowrap;
 }
 .kpi {
   background: #fff;

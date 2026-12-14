@@ -3,11 +3,11 @@
    FILE    : js/accueil.js
    PAGE    : index.html (Landing page de promotion)
    RÔLE    : - héro avec produit vedette + mini-cartes
-             - cartes « univers » (vers catalogue.html?cat=…)
+             - cartes « univers » (vers catalogue.php?cat=…)
              - sélection « vedettes » du catalogue
              - emplacement vidéo de promotion (repli si absent)
              - appel à l'inscription adapté à la session
-   Le catalogue complet vit sur catalogue.html (js/catalogue.js).
+   Le catalogue complet vit sur catalogue.php (js/catalogue.js).
    ============================================================= */
 
 "use strict";
@@ -30,7 +30,13 @@ function peindreHeroFan() {
   if (!fan) return;
 
   const produits = HERO_FAN_IDS.map(trouverProduit).filter(Boolean);
+  const tous = listeProduitsCourants();
+  for (const p of tous) {
+    if (produits.length >= 5) break;
+    if (!produits.some((choisi) => Number(choisi.id) === Number(p.id))) produits.push(p);
+  }
   fan.innerHTML = produits
+    .slice(0, 5)
     .map(
       (produit, index) => `
       <a class="hero-card hero-card--${index + 1}" href="${urlFiche(
@@ -44,16 +50,16 @@ function peindreHeroFan() {
   installerSecoursImages(fan);
 }
 
-/* ---------- Univers (lien vers catalogue.html?cat=…) ---------- */
+/* ---------- Univers (lien vers catalogue.php?cat=…) ---------- */
 
 function peindreUnivers() {
   const conteneur = $("#univers-grille");
   conteneur.innerHTML = CATEGORIES.map((categorie) => {
-    const quantite = listeProduits().filter(
-      (p) => p.categorie === categorie.id
+    const quantite = listeProduitsCourants().filter(
+      (p) => String(p.categorie || "").toLowerCase() === categorie.id
     ).length;
     return `
-      <a class="univers__card" href="catalogue.html?cat=${encodeURIComponent(
+      <a class="univers__card" href="catalogue.php?cat=${encodeURIComponent(
         categorie.id
       )}">
         <span class="univers__icone">${ICONES_UNIVERS[categorie.id] ?? ""}</span>
@@ -71,10 +77,15 @@ function peindreUnivers() {
 function peindreVedettes() {
   const conteneur = $("#vedette-grille");
   const produits = VEDETTES_IDS.map(trouverProduit).filter(Boolean);
-  conteneur.innerHTML = produits.map((p) => carteProduitHTML(p)).join("");
+  const tous = listeProduitsCourants();
+  for (const p of tous) {
+    if (produits.length >= 4) break;
+    if (!produits.some((choisi) => Number(choisi.id) === Number(p.id))) produits.push(p);
+  }
+  conteneur.innerHTML = produits.slice(0, 4).map((p) => carteProduitHTML(p)).join("");
   installerSecoursImages(conteneur);
 
-  const total = listeProduits().length;
+  const total = listeProduitsCourants().length;
   $("#compte-vedette").textContent = `Un aperçu — ${total} produits en ligne`;
   $("#apprecie-cta-tout").textContent = `Voir les ${total} produits du catalogue`;
 }
@@ -247,15 +258,21 @@ function installerPromoVideo() {
 /* ---------- CTA d'inscription adapté à la session ---------- */
 
 function adapterCtaInscription() {
-  const session = typeof Session !== "undefined" ? Session.lire() : null;
+  /* La session PHP est exposée par index.php via window.SESSION_CLIENT. */
+  let session = null;
+  if (window.SESSION_CLIENT && window.SESSION_CLIENT.connecte) {
+    session = { nomComplet: window.SESSION_CLIENT.nom || "" };
+  } else if (typeof Session !== "undefined" && typeof Session.lire === "function") {
+    session = Session.lire();
+  }
   if (!session) return;
 
   /* Visiteur déjà connecté : on l'oriente vers son espace. */
   const actions = $("#cta-band-actions");
   if (actions) {
     actions.innerHTML = `
-      <a class="btn btn--blanc" href="profil.html">Mon espace client</a>
-      <a class="btn btn--contour-blanc" href="catalogue.html">Voir le catalogue</a>`;
+      <a class="btn btn--blanc" href="profil.php">Mon espace client</a>
+      <a class="btn btn--contour-blanc" href="catalogue.php">Voir le catalogue</a>`;
   }
 
   const notif = $("#hero-notif-compte");
@@ -263,7 +280,7 @@ function adapterCtaInscription() {
     notif.hidden = false;
     notif.innerHTML = `Bienvenue, ${echapperHTML(
       session.nomComplet
-    )} ! <a href="profil.html">Accédez à votre espace client</a>`;
+    )} ! <a href="profil.php">Accédez à votre espace client</a>`;
   }
 }
 
