@@ -819,6 +819,16 @@ function initUI() {
     btn.addEventListener("click", () => MenuMobile.ouvrir(btn))
   );
 
+  // Déconnexion : bouton de l'en-tête admin / livreur (et tout autre
+  // élément marqué data-deconnexion). Sans cela, le bouton ne faisait rien.
+  document.addEventListener("click", (evenement) => {
+    const bouton = evenement.target.closest("[data-deconnexion]");
+    if (!bouton || bouton.disabled) return;
+    evenement.preventDefault();
+    bouton.disabled = true;
+    window.location.href = "deconnexion.php";
+  });
+
   document.addEventListener("click", (evenement) => {
     const fermerTiroir = evenement.target.closest("[data-fermer-tiroir]");
     if (fermerTiroir) TiroirPanier.fermer();

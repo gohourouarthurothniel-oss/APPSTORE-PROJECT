@@ -19,3 +19,11 @@ Options -Indexes
   # Fichiers de sauvegarde / temporaires
   RewriteRule \.(sql|ini|log|bak|old|orig)$ - [F,L]
 </IfModule>
+
+# Styles et scripts : revalidation systématique pour éviter qu'un
+# visiteur garde une ancienne version en cache après une correction.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(css|js)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>

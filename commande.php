@@ -67,6 +67,9 @@ $clientPrefill = [
           <li><a href="index.php">Accueil</a></li>
           <li><a href="catalogue.php">Catalogue</a></li>
           <li><a href="contact.php">Contact</a></li>
+          <?php if (!empty($_SESSION['client_id'])): ?>
+            <li><a href="commandes.php">Mes commandes</a></li>
+          <?php endif; ?>
         </ul>
       </nav>
 

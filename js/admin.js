@@ -87,6 +87,15 @@ function peindreRevenus7Jours() {
 
   const maxTotal = Math.max(1, ...jours.map((j) => j.total));
 
+  if (jours.every((j) => j.total === 0)) {
+    conteneur.innerHTML = `
+      <p style="color:var(--clr-muted);font-size:.92rem;margin:0;">
+        Aucune commande livrée sur les 7 derniers jours : le chiffre d'affaires
+        apparaîtra ici dès la première livraison.
+      </p>`;
+    return;
+  }
+
   conteneur.innerHTML = `
     <div class="bar-chart">
       ${jours

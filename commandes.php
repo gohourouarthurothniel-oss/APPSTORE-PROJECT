@@ -76,6 +76,9 @@ foreach ($commandesRows as $row) {
           <li><a href="index.php">Accueil</a></li>
           <li><a href="catalogue.php">Catalogue</a></li>
           <li><a href="contact.php">Contact</a></li>
+          <?php if (!empty($_SESSION['client_id'])): ?>
+            <li><a href="commandes.php" aria-current="page">Mes commandes</a></li>
+          <?php endif; ?>
         </ul>
       </nav>
       <div class="header__actions">

@@ -1465,6 +1465,9 @@ select {
   display: grid;
   gap: 6px;
   min-width: 0;
+  /* Sans cela, la grille étire ses lignes et décale le champ
+     par rapport à son voisin (mot de passe / confirmation). */
+  align-content: start;
 }
 .field > label {
   font-weight: 600;
@@ -1513,6 +1516,7 @@ select {
 .form-row {
   display: grid;
   gap: var(--sp-4);
+  align-items: start;
 }
 
 .form-actions {
